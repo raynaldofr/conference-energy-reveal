@@ -8,8 +8,8 @@ import { playStageBeamImpactTone } from '../utils/soundEffects';
 import {
   FINALE_VIDEO_CHANGED_EVENT,
   VideoFitMode,
-  getLocalFinaleVideoRecord,
-  readFinaleVideoUrlPrefs,
+  getLocalVideoForSlot,
+  readDualVideoPrefs,
 } from '../utils/finaleVideoStore';
 
 interface LogoRevealStageProps {
@@ -21,10 +21,11 @@ interface LogoRevealStageProps {
   recentPulses: EnergyPulse[];
   isAuthenticated: boolean;
   soundMuted: boolean;
-  externalVideoPreviewTrigger?: number;
+  externalVideoPreviewRequest?: { seq: number; phase: 'finale' | 'loop' } | null;
   onRequestSignIn: () => void;
   onOpenLeaderboard: () => void;
   onOpenHostControls?: () => void;
+  onBoostEnergy?: (amount: number) => Promise<void>;
 }
 
 export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
@@ -36,10 +37,11 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   recentPulses,
   isAuthenticated,
   soundMuted,
-  externalVideoPreviewTrigger = 0,
+  externalVideoPreviewRequest = null,
   onRequestSignIn,
   onOpenLeaderboard,
   onOpenHostControls,
+  onBoostEnergy,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const coreVaultRef = useRef<HTMLDivElement | null>(null);
@@ -48,13 +50,16 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   const [showQrDock, setShowQrDock] = useState(true);
   const [demo120Active, setDemo120Active] = useState(false);
   const [demoProgressPct, setDemoProgressPct] = useState<number | null>(null);
+  const [isBoosting, setIsBoosting] = useState(false);
 
-  // Admin Finale Video State (Local IndexedDB 4K File takes priority, then Cloud URL)
+  // Dual Admin Videos: 1) Video Finale Utama (1x), 2) Video Looping Akhir (continuous repeat)
   const [finaleVideoSrc, setFinaleVideoSrc] = useState<string>('');
   const [finaleVideoLabel, setFinaleVideoLabel] = useState<string>('');
-  const [finaleLoop, setFinaleLoop] = useState<boolean>(false);
+  const [loopVideoSrc, setLoopVideoSrc] = useState<string>('');
+  const [loopVideoLabel, setLoopVideoLabel] = useState<string>('');
   const [finaleFit, setFinaleFit] = useState<VideoFitMode>('contain');
   const [isPlayingFinaleVideo, setIsPlayingFinaleVideo] = useState(false);
+  const [videoInitialPhase, setVideoInitialPhase] = useState<'finale' | 'loop'>('finale');
 
   const [qrSvg, setQrSvg] = useState<string>('');
   const [joinUrlDisplay, setJoinUrlDisplay] = useState<string>('');
@@ -80,55 +85,66 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (effectivePct / 100) * circumference;
 
-  // Load & sync configured Finale 100% Video from IndexedDB or URL prefs
-  const reloadConfiguredFinaleVideo = useCallback(async () => {
-    const urlPrefs = readFinaleVideoUrlPrefs();
-    try {
-      const localRec = await getLocalFinaleVideoRecord();
-      if (localRec && localRec.blob) {
-        const objUrl = URL.createObjectURL(localRec.blob);
-        setFinaleVideoSrc((prev) => {
-          if (prev && prev.startsWith('blob:')) {
-            URL.revokeObjectURL(prev);
-          }
-          return objUrl;
-        });
-        setFinaleVideoLabel(localRec.fileName);
-        setFinaleLoop(localRec.loopVideo);
-        setFinaleFit(localRec.fitMode);
-        return;
-      }
-    } catch {
-      // Fallback to URL prefs if IndexedDB unavailable
+  const hasAnyConfiguredVideo = Boolean(finaleVideoSrc || loopVideoSrc);
+
+  // Load & sync both configured Finale & Looping videos from IndexedDB or URL prefs
+  const reloadConfiguredVideos = useCallback(async () => {
+    const prefs = readDualVideoPrefs();
+    setFinaleFit(prefs.fitMode);
+
+    const [localFinale, localLoop] = await Promise.all([
+      getLocalVideoForSlot('finale').catch(() => null),
+      getLocalVideoForSlot('loop').catch(() => null),
+    ]);
+
+    if (localFinale && localFinale.blob) {
+      const objUrl = URL.createObjectURL(localFinale.blob);
+      setFinaleVideoSrc((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return objUrl;
+      });
+      setFinaleVideoLabel(localFinale.fileName);
+    } else {
+      setFinaleVideoSrc((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return prefs.finaleUrl;
+      });
+      setFinaleVideoLabel(prefs.finaleUrl ? 'Link Finale' : '');
     }
 
-    setFinaleVideoSrc((prev) => {
-      if (prev && prev.startsWith('blob:')) {
-        URL.revokeObjectURL(prev);
-      }
-      return urlPrefs.videoUrl;
-    });
-    setFinaleVideoLabel(urlPrefs.videoUrl ? 'Link Video Online' : '');
-    setFinaleLoop(urlPrefs.loopVideo);
-    setFinaleFit(urlPrefs.fitMode);
+    if (localLoop && localLoop.blob) {
+      const objUrl = URL.createObjectURL(localLoop.blob);
+      setLoopVideoSrc((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return objUrl;
+      });
+      setLoopVideoLabel(localLoop.fileName);
+    } else {
+      setLoopVideoSrc((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return prefs.loopUrl;
+      });
+      setLoopVideoLabel(prefs.loopUrl ? 'Link Looping' : '');
+    }
   }, []);
 
   useEffect(() => {
-    void reloadConfiguredFinaleVideo();
+    void reloadConfiguredVideos();
     const handler = () => {
-      void reloadConfiguredFinaleVideo();
+      void reloadConfiguredVideos();
     };
     window.addEventListener(FINALE_VIDEO_CHANGED_EVENT, handler);
     return () => {
       window.removeEventListener(FINALE_VIDEO_CHANGED_EVENT, handler);
     };
-  }, [reloadConfiguredFinaleVideo]);
+  }, [reloadConfiguredVideos]);
 
   useEffect(() => {
-    if (externalVideoPreviewTrigger > 0 && finaleVideoSrc) {
+    if (externalVideoPreviewRequest && externalVideoPreviewRequest.seq > 0 && hasAnyConfiguredVideo) {
+      setVideoInitialPhase(externalVideoPreviewRequest.phase);
       setIsPlayingFinaleVideo(true);
     }
-  }, [externalVideoPreviewTrigger, finaleVideoSrc]);
+  }, [externalVideoPreviewRequest, hasAnyConfiguredVideo]);
 
   const measureCoreCenter = useCallback(() => {
     const stageEl = stageRef.current;
@@ -152,23 +168,24 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
     return () => window.removeEventListener('resize', measureCoreCenter);
   }, [measureCoreCenter, isFullscreen, showQrDock]);
 
-  // Auto-play the Admin's Uploaded Finale Video when energy reaches 100%!
+  // Auto-play the Admin's Finale Video (then Looping End Video) when energy reaches 100%!
   useEffect(() => {
     if (
       effectivePct >= 100 &&
       prevPctRef.current < 100 &&
-      Boolean(finaleVideoSrc) &&
+      hasAnyConfiguredVideo &&
       autoVideoPlayedRoundRef.current !== session.roundNumber
     ) {
       autoVideoPlayedRoundRef.current = session.roundNumber;
       const timer = window.setTimeout(() => {
+        setVideoInitialPhase(finaleVideoSrc ? 'finale' : 'loop');
         setIsPlayingFinaleVideo(true);
       }, 1300);
       prevPctRef.current = effectivePct;
       return () => window.clearTimeout(timer);
     }
     prevPctRef.current = effectivePct;
-  }, [effectivePct, finaleVideoSrc, session.roundNumber]);
+  }, [effectivePct, hasAnyConfiguredVideo, finaleVideoSrc, session.roundNumber]);
 
   // Reset playback state when starting a new round
   useEffect(() => {
@@ -178,7 +195,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
     }
   }, [session.roundNumber, realPct, demoProgressPct]);
 
-  // 120-Participant Rehearsal Simulation climbs smoothly to 100% and triggers the uploaded Finale Video if set!
+  // 120-Participant Rehearsal Simulation climbs smoothly to 100% and triggers the uploaded Finale -> Loop video!
   useEffect(() => {
     if (!demo120Active) {
       setDemoProgressPct(null);
@@ -192,7 +209,8 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
           window.clearInterval(timer);
           window.setTimeout(() => {
             setDemo120Active(false);
-            if (finaleVideoSrc) {
+            if (hasAnyConfiguredVideo) {
+              setVideoInitialPhase(finaleVideoSrc ? 'finale' : 'loop');
               setIsPlayingFinaleVideo(true);
             }
           }, 1100);
@@ -202,7 +220,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
       });
     }, 300);
     return () => window.clearInterval(timer);
-  }, [demo120Active, finaleVideoSrc]);
+  }, [demo120Active, hasAnyConfiguredVideo, finaleVideoSrc]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -273,6 +291,16 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
     window.setTimeout(() => setImpactPulse(false), 180);
   }, [soundMuted]);
 
+  const triggerStageBoost = async (amount: number) => {
+    if (!onBoostEnergy || isBoosting || session.status === 'paused') return;
+    setIsBoosting(true);
+    try {
+      await onBoostEnergy(amount);
+    } finally {
+      setIsBoosting(false);
+    }
+  };
+
   return (
     <div>
       {/* Panitia Operator Bar — ONLY visible outside Fullscreen */}
@@ -284,12 +312,12 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
             <span
               style={{
                 fontSize: '0.76rem',
-                color: finaleVideoSrc ? 'var(--emerald-live)' : 'var(--text-secondary)',
+                color: hasAnyConfiguredVideo ? 'var(--emerald-live)' : 'var(--text-secondary)',
               }}
             >
-              {finaleVideoSrc
-                ? `🎬 Video Finale 100% Siap: ${finaleVideoLabel}`
-                : '🎬 Belum ada Video Finale 100% (Upload video Anda di Panel Panitia)'}
+              {hasAnyConfiguredVideo
+                ? `🎬 Video Siap: ${finaleVideoLabel || 'Finale'}${loopVideoLabel ? ` ➔ ↻ ${loopVideoLabel}` : ''}`
+                : '🎬 Belum ada Video Finale / Looping (Upload di Panel Panitia)'}
             </span>
           </div>
 
@@ -303,6 +331,41 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
               >
                 Sinkronisasi Live
               </button>
+            ) : null}
+
+            {onBoostEnergy ? (
+              <>
+                <button
+                  id="stage-boost-50-btn"
+                  type="button"
+                  className="ghost-btn hud-mini-btn"
+                  disabled={isBoosting || session.status === 'paused'}
+                  onClick={() => void triggerStageBoost(50)}
+                  title="Tambah +50 Power langsung dari panitia"
+                >
+                  {isBoosting ? '...' : '+50 ⚡'}
+                </button>
+                <button
+                  id="stage-boost-100-btn"
+                  type="button"
+                  className="ghost-btn hud-mini-btn"
+                  disabled={isBoosting || session.status === 'paused'}
+                  onClick={() => void triggerStageBoost(100)}
+                  title="Tambah +100 Power langsung dari panitia"
+                >
+                  {isBoosting ? '...' : '+100 ⚡'}
+                </button>
+                <button
+                  id="stage-boost-250-btn"
+                  type="button"
+                  className="ghost-btn hud-mini-btn"
+                  disabled={isBoosting || session.status === 'paused'}
+                  onClick={() => void triggerStageBoost(250)}
+                  title="Tambah +250 Power langsung dari panitia"
+                >
+                  {isBoosting ? '...' : '+250 ⚡'}
+                </button>
+              </>
             ) : null}
 
             <button
@@ -322,11 +385,30 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                 id="stage-play-finale-video-btn"
                 type="button"
                 className="ghost-btn hud-mini-btn"
-                onClick={() => setIsPlayingFinaleVideo(true)}
+                onClick={() => {
+                  setVideoInitialPhase('finale');
+                  setIsPlayingFinaleVideo(true);
+                }}
               >
-                ▶ Uji Video Finale
+                ▶ Uji Finale
               </button>
-            ) : onOpenHostControls ? (
+            ) : null}
+
+            {loopVideoSrc ? (
+              <button
+                id="stage-play-loop-video-btn"
+                type="button"
+                className="ghost-btn hud-mini-btn"
+                onClick={() => {
+                  setVideoInitialPhase('loop');
+                  setIsPlayingFinaleVideo(true);
+                }}
+              >
+                ↻ Uji Looping
+              </button>
+            ) : null}
+
+            {!hasAnyConfiguredVideo && onOpenHostControls ? (
               <button
                 id="stage-upload-video-shortcut-btn"
                 type="button"
@@ -375,10 +457,11 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
         className={`stage-frame ${isFullscreen ? 'fullscreen-active pure-logo-focus' : ''}`}
         aria-label="Layar Utama 4K ASO Tegal 52"
       >
-        {isPlayingFinaleVideo && finaleVideoSrc ? (
+        {isPlayingFinaleVideo && hasAnyConfiguredVideo ? (
           <FinaleVideoOverlay
-            videoSrc={finaleVideoSrc}
-            loopVideo={finaleLoop}
+            finaleSrc={finaleVideoSrc}
+            loopSrc={loopVideoSrc}
+            initialPhase={videoInitialPhase}
             fitMode={finaleFit}
             soundMuted={soundMuted}
             isFullscreen={isFullscreen}
@@ -547,8 +630,8 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                       ASO TEGAL 52 MENYALA PENUH 100%!
                     </strong>
                     <span className="reveal-subcopy">
-                      {finaleVideoSrc
-                        ? 'Putar kembali Video Finale Anda atau buka Podium Pemenang Reward.'
+                      {hasAnyConfiguredVideo
+                        ? 'Putar kembali Video Finale / Looping Anda atau buka Podium Pemenang Reward.'
                         : 'Saatnya menampilkan Podium Pemenang Reward.'}
                     </span>
                   </div>
@@ -557,9 +640,24 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                       <button
                         type="button"
                         className="ghost-btn"
-                        onClick={() => setIsPlayingFinaleVideo(true)}
+                        onClick={() => {
+                          setVideoInitialPhase('finale');
+                          setIsPlayingFinaleVideo(true);
+                        }}
                       >
                         ▶ Putar Video Finale
+                      </button>
+                    ) : null}
+                    {loopVideoSrc ? (
+                      <button
+                        type="button"
+                        className="ghost-btn"
+                        onClick={() => {
+                          setVideoInitialPhase('loop');
+                          setIsPlayingFinaleVideo(true);
+                        }}
+                      >
+                        ↻ Putar Video Looping
                       </button>
                     ) : null}
                     <button

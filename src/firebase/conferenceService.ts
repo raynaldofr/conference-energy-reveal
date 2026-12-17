@@ -596,6 +596,33 @@ export async function transmitEnergyBatch(params: {
   }
 }
 
+export async function adminBoostEnergy(params: {
+  user: User;
+  roundNumber: number;
+  amount: number;
+  realName: string;
+  organization?: string;
+  colorId?: EnergyColorId;
+  emote?: string;
+}): Promise<void> {
+  const total = Math.max(1, Math.min(2000, Math.floor(params.amount)));
+  let remaining = total;
+  while (remaining > 0) {
+    const chunk = Math.min(MAX_DELTA_PER_FLUSH, remaining);
+    await transmitEnergyBatch({
+      user: params.user,
+      roundNumber: params.roundNumber,
+      realName: params.realName,
+      organization: params.organization || 'Panitia CAC Tegal 52',
+      energyDelta: chunk,
+      clickDelta: chunk,
+      colorId: params.colorId || 'gold',
+      emote: params.emote || '⚡',
+    });
+    remaining -= chunk;
+  }
+}
+
 export interface SessionSettingsUpdate {
   eventTitle: string;
   eventSubtitle: string;

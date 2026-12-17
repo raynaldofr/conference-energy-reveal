@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { VideoFitMode, extractYouTubeVideoId } from '../utils/finaleVideoStore';
 
 interface FinaleVideoOverlayProps {
-  videoSrc: string;
-  loopVideo: boolean;
+  finaleSrc: string;
+  loopSrc: string;
+  initialPhase?: 'finale' | 'loop';
   fitMode: VideoFitMode;
   soundMuted: boolean;
   isFullscreen: boolean;
@@ -13,15 +14,16 @@ interface FinaleVideoOverlayProps {
 }
 
 /**
- * Broadcast-clean 4K Finale Video Player:
- * - Automatically plays the admin-uploaded MP4/WebM (or video URL) when energy reaches 100%
- * - Auto-hides mouse cursor and HUD controls during playback for pure 4K cinema projection
- * - Holds cleanly on the final frame when playback finishes (unless loopVideo is true)
- * - Gracefully rescues sound if browser autoplay policy blocks unmuted start
+ * Broadcast-clean 4K Dual-Stage Video Player:
+ * 1. Phase 'finale': Plays the Admin's main 100% Finale Video once.
+ * 2. Phase 'loop': Automatically transitions into the Admin's Looping End Video
+ *    on continuous repeat until the committee closes it.
+ *    (If no main Finale Video is set, plays the Looping End Video directly.)
  */
 export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
-  videoSrc,
-  loopVideo,
+  finaleSrc,
+  loopSrc,
+  initialPhase = 'finale',
   fitMode,
   soundMuted,
   isFullscreen,
@@ -32,11 +34,26 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const idleTimerRef = useRef<number | null>(null);
 
+  const resolvedStartPhase: 'finale' | 'loop' =
+    initialPhase === 'loop' && loopSrc
+      ? 'loop'
+      : finaleSrc
+        ? 'finale'
+        : 'loop';
+
+  const [phase, setPhase] = useState<'finale' | 'loop'>(resolvedStartPhase);
   const [hudVisible, setHudVisible] = useState(true);
   const [hasEnded, setHasEnded] = useState(false);
   const [needsSoundUnmutePrompt, setNeedsSoundUnmutePrompt] = useState(false);
 
-  const youtubeId = extractYouTubeVideoId(videoSrc);
+  useEffect(() => {
+    setPhase(resolvedStartPhase);
+    setHasEnded(false);
+  }, [resolvedStartPhase, finaleSrc, loopSrc]);
+
+  const activeSrc = phase === 'loop' && loopSrc ? loopSrc : finaleSrc || loopSrc;
+  const isLoopingActive = phase === 'loop' && Boolean(loopSrc);
+  const youtubeId = extractYouTubeVideoId(activeSrc);
 
   const scheduleHideHud = useCallback(() => {
     if (idleTimerRef.current) {
@@ -57,7 +74,7 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
 
   const startPlayback = useCallback(async () => {
     const vid = videoRef.current;
-    if (!vid) return;
+    if (!vid || !activeSrc) return;
     setHasEnded(false);
     vid.currentTime = 0;
     vid.muted = soundMuted;
@@ -66,7 +83,6 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
       await vid.play();
       setNeedsSoundUnmutePrompt(false);
     } catch {
-      // Fallback if browser autoplay requires initial mute before user gesture
       try {
         vid.muted = true;
         await vid.play();
@@ -74,15 +90,15 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
           setNeedsSoundUnmutePrompt(true);
         }
       } catch {
-        // User can tap play manually if completely restricted
+        // Ignore if user interaction required
       }
     }
-  }, [soundMuted]);
+  }, [activeSrc, soundMuted]);
 
   useEffect(() => {
     if (youtubeId) return;
     void startPlayback();
-  }, [videoSrc, youtubeId, startPlayback]);
+  }, [activeSrc, phase, youtubeId, startPlayback]);
 
   useEffect(() => {
     if (videoRef.current && !needsSoundUnmutePrompt) {
@@ -98,19 +114,31 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
     setNeedsSoundUnmutePrompt(false);
   };
 
+  const handleNativeEnded = () => {
+    if (phase === 'finale' && loopSrc) {
+      // Seamless automatic transition to the Looping End Video!
+      setPhase('loop');
+      setHasEnded(false);
+      return;
+    }
+    setHasEnded(true);
+    setHudVisible(true);
+  };
+
   return (
     <div
       className={`finale-video-overlay ${!hudVisible && !hasEnded ? 'cursor-hidden' : ''}`}
       onMouseMove={scheduleHideHud}
       onTouchStart={scheduleHideHud}
       role="region"
-      aria-label="Pemutar Video Finale 100%"
+      aria-label={isLoopingActive ? 'Video Looping Penutup' : 'Pemutar Video Finale 100%'}
     >
       {youtubeId ? (
         <iframe
+          key={`${phase}_${youtubeId}`}
           className="finale-youtube-frame"
           src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1&controls=0&playsinline=1${
-            loopVideo ? `&loop=1&playlist=${youtubeId}` : ''
+            isLoopingActive ? `&loop=1&playlist=${youtubeId}` : ''
           }`}
           title="Finale Video"
           allow="autoplay; fullscreen; encrypted-media"
@@ -118,16 +146,14 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
         />
       ) : (
         <video
+          key={`${phase}_${activeSrc}`}
           ref={videoRef}
-          src={videoSrc}
+          src={activeSrc}
           className={`finale-native-video ${fitMode === 'cover' ? 'fit-cover' : 'fit-contain'}`}
           playsInline
           preload="auto"
-          loop={loopVideo}
-          onEnded={() => {
-            setHasEnded(true);
-            setHudVisible(true);
-          }}
+          loop={isLoopingActive}
+          onEnded={handleNativeEnded}
         />
       )}
 
@@ -161,21 +187,47 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
             className="fs-minimal-close-btn"
             onClick={onCloseVideo}
           >
-            ✕ Kembali ke Logo
+            ✕ Tutup Video (Kembali ke Logo)
           </button>
         )}
       </div>
 
-      {/* Discreet Bottom-Right Controls (shown on hover or when video finishes) */}
+      {/* Discreet Bottom-Right Controls (auto-hides during playback; reappears on mouse move) */}
       <div className={`cinema-end-dock ${hudVisible || hasEnded ? 'visible' : 'hidden'}`}>
-        {!youtubeId ? (
+        {finaleSrc && phase === 'loop' ? (
+          <button
+            id="video-replay-finale-btn"
+            type="button"
+            className="fs-minimal-close-btn"
+            onClick={() => {
+              setPhase('finale');
+              setHasEnded(false);
+            }}
+          >
+            ↻ Putar Ulang Video Finale
+          </button>
+        ) : !youtubeId ? (
           <button
             id="video-replay-btn"
             type="button"
             className="fs-minimal-close-btn"
             onClick={() => void startPlayback()}
           >
-            ↻ Putar Ulang Video
+            ↻ Putar Ulang
+          </button>
+        ) : null}
+
+        {loopSrc && phase === 'finale' ? (
+          <button
+            id="video-jump-loop-btn"
+            type="button"
+            className="fs-minimal-close-btn"
+            onClick={() => {
+              setPhase('loop');
+              setHasEnded(false);
+            }}
+          >
+            ⏭ Lanjut ke Video Looping
           </button>
         ) : null}
 
@@ -188,7 +240,7 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
           Tampilkan Logo
         </button>
 
-        {!isFullscreen && hasEnded && onOpenLeaderboard ? (
+        {!isFullscreen && (hasEnded || isLoopingActive) && onOpenLeaderboard ? (
           <button
             id="video-winners-btn"
             type="button"

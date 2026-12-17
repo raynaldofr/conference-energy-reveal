@@ -22,29 +22,32 @@ import {
 import {
   StoredLocalFinaleVideo,
   VideoFitMode,
-  clearLocalFinaleVideoFile,
+  VideoSlot,
+  clearLocalVideoForSlot,
   formatBytesLabel,
-  getLocalFinaleVideoRecord,
-  readFinaleVideoUrlPrefs,
-  saveFinaleVideoUrlPrefs,
-  saveLocalFinaleVideoFile,
-  updateLocalFinaleVideoOptions,
+  getLocalVideoForSlot,
+  readDualVideoPrefs,
+  saveDualVideoPrefs,
+  saveLocalVideoForSlot,
 } from '../utils/finaleVideoStore';
 
 interface HostControlModalProps {
   user: User;
   session: ConferenceSession;
   onClose: () => void;
-  onPreviewFinaleVideo?: () => void;
+  onPreviewFinaleVideo?: (phase: 'finale' | 'loop') => void;
+  onBoostEnergy?: (amount: number) => Promise<void>;
 }
 
 const TARGET_PRESETS = [260, 520, 1000, 2600, 5200, 10000];
+const BOOST_PRESETS = [50, 100, 250, 500];
 
 export const HostControlModal: React.FC<HostControlModalProps> = ({
   user,
   session,
   onClose,
   onPreviewFinaleVideo,
+  onBoostEnergy,
 }) => {
   const [eventTitle, setEventTitle] = useState(session.eventTitle);
   const [eventSubtitle, setEventSubtitle] = useState(session.eventSubtitle);
@@ -56,19 +59,24 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
   const [logoCustomUrl, setLogoCustomUrl] = useState(session.logoCustomUrl);
   const [logoLabel, setLogoLabel] = useState(session.logoLabel);
 
-  // Finale 100% Video Upload & Configuration State
-  const [localVideoRecord, setLocalVideoRecord] = useState<StoredLocalFinaleVideo | null>(null);
-  const [localVideoPreviewUrl, setLocalVideoPreviewUrl] = useState<string>('');
-  const [videoUrlInput, setVideoUrlInput] = useState<string>(
-    () => readFinaleVideoUrlPrefs().videoUrl
+  // Dual Video Slots: 1) Video Finale Utama (1x), 2) Video Looping Akhir (continuous repeat)
+  const [finaleVideoRecord, setFinaleVideoRecord] = useState<StoredLocalFinaleVideo | null>(null);
+  const [finalePreviewUrl, setFinalePreviewUrl] = useState<string>('');
+  const [loopVideoRecord, setLoopVideoRecord] = useState<StoredLocalFinaleVideo | null>(null);
+  const [loopPreviewUrl, setLoopPreviewUrl] = useState<string>('');
+
+  const [finaleUrlInput, setFinaleUrlInput] = useState<string>(
+    () => readDualVideoPrefs().finaleUrl
   );
-  const [loopVideo, setLoopVideo] = useState<boolean>(
-    () => readFinaleVideoUrlPrefs().loopVideo
+  const [loopUrlInput, setLoopUrlInput] = useState<string>(
+    () => readDualVideoPrefs().loopUrl
   );
   const [fitMode, setFitMode] = useState<VideoFitMode>(
-    () => readFinaleVideoUrlPrefs().fitMode
+    () => readDualVideoPrefs().fitMode
   );
-  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  const [uploadingSlot, setUploadingSlot] = useState<VideoSlot | null>(null);
+  const [isBoosting, setIsBoosting] = useState(false);
+  const [boostNotice, setBoostNotice] = useState<string | null>(null);
 
   const [committeeList, setCommitteeList] = useState<CommitteeMemberDoc[]>([]);
   const [newCommitteeEmail, setNewCommitteeEmail] = useState('');
@@ -82,24 +90,28 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
 
   const isPrimaryAdmin = isPrimaryOrganizerAdmin(user);
 
-  // Load any stored local 4K video from IndexedDB for preview
+  // Load both stored local 4K videos from IndexedDB for preview
   useEffect(() => {
-    let activeObjUrl = '';
-    getLocalFinaleVideoRecord()
-      .then((rec) => {
-        if (!rec) return;
-        setLocalVideoRecord(rec);
-        setLoopVideo(rec.loopVideo);
-        setFitMode(rec.fitMode);
-        activeObjUrl = URL.createObjectURL(rec.blob);
-        setLocalVideoPreviewUrl(activeObjUrl);
+    const objUrls: string[] = [];
+    Promise.all([getLocalVideoForSlot('finale'), getLocalVideoForSlot('loop')])
+      .then(([finaleRec, loopRec]) => {
+        if (finaleRec) {
+          setFinaleVideoRecord(finaleRec);
+          const u1 = URL.createObjectURL(finaleRec.blob);
+          objUrls.push(u1);
+          setFinalePreviewUrl(u1);
+        }
+        if (loopRec) {
+          setLoopVideoRecord(loopRec);
+          const u2 = URL.createObjectURL(loopRec.blob);
+          objUrls.push(u2);
+          setLoopPreviewUrl(u2);
+        }
       })
       .catch(() => {});
 
     return () => {
-      if (activeObjUrl) {
-        URL.revokeObjectURL(activeObjUrl);
-      }
+      objUrls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
 
@@ -118,47 +130,75 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
     return () => unsub();
   }, [user, isPrimaryAdmin]);
 
-  const handleVideoFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVideoFileSelect = async (
+    slot: VideoSlot,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setIsUploadingVideo(true);
+    setUploadingSlot(slot);
     setErrorMsg(null);
     try {
-      const saved = await saveLocalFinaleVideoFile(file, { loopVideo, fitMode });
-      setLocalVideoRecord(saved);
-      if (localVideoPreviewUrl) {
-        URL.revokeObjectURL(localVideoPreviewUrl);
+      const saved = await saveLocalVideoForSlot(slot, file, fitMode);
+      const nextUrl = URL.createObjectURL(saved.blob);
+      if (slot === 'finale') {
+        setFinaleVideoRecord(saved);
+        if (finalePreviewUrl) URL.revokeObjectURL(finalePreviewUrl);
+        setFinalePreviewUrl(nextUrl);
+      } else {
+        setLoopVideoRecord(saved);
+        if (loopPreviewUrl) URL.revokeObjectURL(loopPreviewUrl);
+        setLoopPreviewUrl(nextUrl);
       }
-      setLocalVideoPreviewUrl(URL.createObjectURL(saved.blob));
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal menyimpan file video finale.'
+        err instanceof Error ? err.message : 'Gagal menyimpan file video.'
       );
     } finally {
-      setIsUploadingVideo(false);
+      setUploadingSlot(null);
     }
   };
 
-  const handleClearLocalVideo = async () => {
+  const handleClearLocalVideo = async (slot: VideoSlot) => {
     setErrorMsg(null);
     try {
-      await clearLocalFinaleVideoFile();
-      if (localVideoPreviewUrl) {
-        URL.revokeObjectURL(localVideoPreviewUrl);
+      await clearLocalVideoForSlot(slot);
+      if (slot === 'finale') {
+        if (finalePreviewUrl) URL.revokeObjectURL(finalePreviewUrl);
+        setFinalePreviewUrl('');
+        setFinaleVideoRecord(null);
+      } else {
+        if (loopPreviewUrl) URL.revokeObjectURL(loopPreviewUrl);
+        setLoopPreviewUrl('');
+        setLoopVideoRecord(null);
       }
-      setLocalVideoPreviewUrl('');
-      setLocalVideoRecord(null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal menghapus video lokal.');
     }
   };
 
-  const handleVideoOptionChange = async (nextLoop: boolean, nextFit: VideoFitMode) => {
-    setLoopVideo(nextLoop);
+  const handleFitChange = (nextFit: VideoFitMode) => {
     setFitMode(nextFit);
-    await updateLocalFinaleVideoOptions({ loopVideo: nextLoop, fitMode: nextFit }).catch(
-      () => {}
-    );
+    saveDualVideoPrefs({
+      finaleUrl: finaleUrlInput,
+      loopUrl: loopUrlInput,
+      fitMode: nextFit,
+    });
+  };
+
+  const handleQuickBoost = async (amount: number) => {
+    if (!onBoostEnergy || isBoosting) return;
+    setIsBoosting(true);
+    setErrorMsg(null);
+    setBoostNotice(null);
+    try {
+      await onBoostEnergy(amount);
+      setBoostNotice(`+${amount} Power berhasil dikirim ke layar utama!`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengirim boost energy.');
+    } finally {
+      setIsBoosting(false);
+    }
   };
 
   const applyOfficialCacTegalPreset = () => {
@@ -218,12 +258,11 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
     setIsSaving(true);
     setErrorMsg(null);
     try {
-      saveFinaleVideoUrlPrefs({
-        videoUrl: videoUrlInput,
-        loopVideo,
+      saveDualVideoPrefs({
+        finaleUrl: finaleUrlInput,
+        loopUrl: loopUrlInput,
         fitMode,
       });
-      await updateLocalFinaleVideoOptions({ loopVideo, fitMode }).catch(() => {});
 
       const payload: SessionSettingsUpdate = {
         eventTitle,
@@ -260,7 +299,8 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
     }
   };
 
-  const hasAnyFinaleVideo = Boolean(localVideoRecord || videoUrlInput.trim());
+  const hasFinaleVideo = Boolean(finaleVideoRecord || finaleUrlInput.trim());
+  const hasLoopVideo = Boolean(loopVideoRecord || loopUrlInput.trim());
 
   return (
     <div
@@ -269,7 +309,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
       aria-modal="true"
       aria-labelledby="host-modal-title"
     >
-      <div className="modal-panel" style={{ maxWidth: '660px' }}>
+      <div className="modal-panel" style={{ maxWidth: '680px' }}>
         <div className="modal-header">
           <h2 id="host-modal-title">Kontrol Panitia — CAC Tegal 52</h2>
           <button
@@ -289,73 +329,112 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
         ) : null}
 
         {/* ================================================================
-            SECTION 1: UPLOAD VIDEO FINALE SAAT LOGO TERISI PENUH 100%
+            SECTION 0: ADMIN QUICK ENERGY BOOST (+50 / +100 / +250 / +500)
            ================================================================ */}
-        <div className="finale-video-admin-box">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '0.75rem',
-              flexWrap: 'wrap',
-              marginBottom: '0.4rem',
-            }}
-          >
-            <div className="bnd-kicker-tag" style={{ marginBottom: 0 }}>
-              🎬 VIDEO FINALE (OTOMATIS PUTAR SAAT ENERGI 100% PENUH)
+        {onBoostEnergy ? (
+          <div className="committee-manager-box" style={{ borderColor: 'rgba(18, 247, 168, 0.35)' }}>
+            <div className="bnd-kicker-tag" style={{ marginBottom: '0.25rem', color: 'var(--emerald-live)' }}>
+              ⚡ SUBMIT ENERGY CEPAT (CADANGAN PANITIA)
             </div>
-            {hasAnyFinaleVideo && onPreviewFinaleVideo ? (
-              <button
-                id="modal-test-finale-video-btn"
-                type="button"
-                className="primary-btn"
-                style={{ padding: '0.4rem 0.85rem', fontSize: '0.76rem' }}
-                onClick={() => {
-                  saveFinaleVideoUrlPrefs({ videoUrl: videoUrlInput, loopVideo, fitMode });
-                  onClose();
-                  onPreviewFinaleVideo();
-                }}
-              >
-                ▶ Uji Putar Video Sekarang
-              </button>
+            <p style={{ margin: '0 0 0.65rem', fontSize: '0.79rem', color: 'var(--text-secondary)' }}>
+              Gunakan jika penambahan energi dari peserta terasa lambat dan Anda ingin mendorong
+              progres layar utama langsung menuju 100%.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+              {BOOST_PRESETS.map((amt) => (
+                <button
+                  key={amt}
+                  id={`modal-boost-${amt}-btn`}
+                  type="button"
+                  className="primary-btn"
+                  disabled={isBoosting || session.status === 'paused'}
+                  style={{ padding: '0.44rem 0.9rem', fontSize: '0.8rem' }}
+                  onClick={() => void handleQuickBoost(amt)}
+                >
+                  {isBoosting ? '...' : `+${amt} Power`}
+                </button>
+              ))}
+            </div>
+            {boostNotice ? (
+              <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: 'var(--emerald-live)', fontWeight: 700 }}>
+                ✓ {boostNotice}
+              </div>
             ) : null}
           </div>
+        ) : null}
 
+        {/* ================================================================
+            SECTION 1: DUAL VIDEO FINALE (UTAMA 1X + LOOPING PENUTUP)
+           ================================================================ */}
+        <div className="finale-video-admin-box">
+          <div className="bnd-kicker-tag" style={{ marginBottom: '0.35rem' }}>
+            🎬 VIDEO FINALE 100% &amp; VIDEO LOOPING PENUTUP
+          </div>
           <p
             style={{
               margin: '0 0 0.85rem',
-              fontSize: '0.8rem',
+              fontSize: '0.79rem',
               color: 'var(--text-secondary)',
               lineHeight: 1.5,
             }}
           >
-            Unggah file video buatan Anda (<strong>.MP4 / .WebM / .MOV</strong> — bebas ukuran
-            hingga ratusan MB / 4K penuh, tersimpan langsung di browser laptop proyektor ini agar{' '}
-            <strong>anti-buffering</strong> saat acara berlangsung).
+            Saat energi mencapai <strong>100%</strong>, <strong>Video Finale Utama</strong> diputar
+            1x, lalu otomatis dilanjutkan ke <strong>Video Looping Akhir</strong> secara berulang
+            sampai ditutup panitia. Semua file tersimpan lokal di laptop proyektor ini agar{' '}
+            <strong>anti-buffering</strong>.
           </p>
 
-          <div className="video-upload-dropzone">
+          {/* SLOT 1: VIDEO FINALE UTAMA */}
+          <div className="video-upload-dropzone" style={{ marginBottom: '0.85rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <strong style={{ fontSize: '0.82rem', color: 'var(--gold-bright)' }}>
+                1. Video Finale Utama (Putar 1x saat 100%)
+              </strong>
+              {hasFinaleVideo && onPreviewFinaleVideo ? (
+                <button
+                  id="modal-test-finale-video-btn"
+                  type="button"
+                  className="ghost-btn"
+                  style={{ padding: '0.3rem 0.72rem', fontSize: '0.74rem' }}
+                  onClick={() => {
+                    saveDualVideoPrefs({ finaleUrl: finaleUrlInput, loopUrl: loopUrlInput, fitMode });
+                    onClose();
+                    onPreviewFinaleVideo('finale');
+                  }}
+                >
+                  ▶ Uji Putar Finale
+                </button>
+              ) : null}
+            </div>
+
             <input
               id="finale-video-file-input"
               type="file"
               accept="video/mp4,video/webm,video/quicktime,video/*"
-              onChange={handleVideoFileSelect}
+              onChange={(e) => void handleVideoFileSelect('finale', e)}
               style={{ display: 'none' }}
             />
             <label htmlFor="finale-video-file-input" className="video-upload-trigger-btn">
-              {isUploadingVideo
-                ? 'Menyimpan Video 4K...'
-                : localVideoRecord
-                  ? 'Ganti File Video Lokal (.MP4 / .WebM)'
-                  : '+ Upload File Video Finale dari Perangkat Ini'}
+              {uploadingSlot === 'finale'
+                ? 'Menyimpan Video Finale...'
+                : finaleVideoRecord
+                  ? 'Ganti File Video Finale (.MP4 / .WebM)'
+                  : '+ Upload Video Finale Utama (.MP4 / .WebM)'}
             </label>
 
-            {localVideoRecord ? (
+            {finaleVideoRecord ? (
               <div className="uploaded-video-card">
-                {localVideoPreviewUrl ? (
+                {finalePreviewUrl ? (
                   <video
-                    src={localVideoPreviewUrl}
+                    src={finalePreviewUrl}
                     className="uploaded-video-thumb"
                     muted
                     playsInline
@@ -370,93 +449,162 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
                   <div
                     style={{
                       fontWeight: 700,
-                      fontSize: '0.84rem',
+                      fontSize: '0.82rem',
                       color: 'var(--emerald-live)',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                     }}
                   >
-                    ✓ {localVideoRecord.fileName}
+                    ✓ {finaleVideoRecord.fileName}
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    Ukuran: {formatBytesLabel(localVideoRecord.sizeBytes)} &bull; Siap diputar
-                    instan tanpa internet saat 100%
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
+                    {formatBytesLabel(finaleVideoRecord.sizeBytes)} &bull; Siap diputar saat 100%
                   </div>
                 </div>
                 <button
-                  id="remove-local-video-btn"
+                  id="remove-finale-video-btn"
                   type="button"
                   className="ghost-btn"
-                  style={{ padding: '0.38rem 0.7rem', fontSize: '0.75rem' }}
-                  onClick={() => void handleClearLocalVideo()}
+                  style={{ padding: '0.35rem 0.65rem', fontSize: '0.74rem' }}
+                  onClick={() => void handleClearLocalVideo('finale')}
                 >
                   Hapus
                 </button>
               </div>
             ) : null}
-          </div>
 
-          <div className="form-field" style={{ marginTop: '0.8rem', marginBottom: '0.75rem' }}>
-            <label htmlFor="finale-video-url-input">
-              Atau Link URL Video Online (Opsional — Direct HTTPS .MP4 / YouTube)
-            </label>
             <input
               id="finale-video-url-input"
               type="url"
               className="text-input"
-              placeholder="https://contoh.com/video-ready-2027-tegal.mp4"
-              value={videoUrlInput}
-              onChange={(e) => setVideoUrlInput(e.target.value)}
+              placeholder="Atau URL Video Finale (opsional: https://.../finale.mp4)"
+              value={finaleUrlInput}
+              onChange={(e) => setFinaleUrlInput(e.target.value)}
             />
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: '0.75rem',
-            }}
-          >
-            <div>
-              <label
-                htmlFor="video-fit-select"
-                style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}
-              >
-                Rasio Tampilan Video di Layar 4K
-              </label>
-              <select
-                id="video-fit-select"
-                className="select-input"
-                value={fitMode}
-                onChange={(e) =>
-                  void handleVideoOptionChange(loopVideo, e.target.value as VideoFitMode)
-                }
-              >
-                <option value="contain">Utuh Penuh 16:9 (Tidak Terpotong)</option>
-                <option value="cover">Full Layar Penuh Tanpa Tepi (Cover)</option>
-              </select>
+          {/* SLOT 2: VIDEO LOOPING PENUTUP */}
+          <div className="video-upload-dropzone" style={{ marginBottom: '0.85rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <strong style={{ fontSize: '0.82rem', color: 'var(--cyan-bright)' }}>
+                2. Video Looping Akhir (Putar Berulang Setelah Finale Selesai)
+              </strong>
+              {hasLoopVideo && onPreviewFinaleVideo ? (
+                <button
+                  id="modal-test-loop-video-btn"
+                  type="button"
+                  className="ghost-btn"
+                  style={{ padding: '0.3rem 0.72rem', fontSize: '0.74rem' }}
+                  onClick={() => {
+                    saveDualVideoPrefs({ finaleUrl: finaleUrlInput, loopUrl: loopUrlInput, fitMode });
+                    onClose();
+                    onPreviewFinaleVideo('loop');
+                  }}
+                >
+                  ↻ Uji Putar Looping
+                </button>
+              ) : null}
             </div>
 
-            <div>
-              <label
-                htmlFor="video-end-behavior-select"
-                style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}
-              >
-                Setelah Video Selesai Diputar
-              </label>
-              <select
-                id="video-end-behavior-select"
-                className="select-input"
-                value={loopVideo ? 'loop' : 'hold'}
-                onChange={(e) =>
-                  void handleVideoOptionChange(e.target.value === 'loop', fitMode)
-                }
-              >
-                <option value="hold">Tahan di Frame Terakhir (End-Card Tetap Tampil)</option>
-                <option value="loop">Putar Berulang Otomatis (Loop)</option>
-              </select>
-            </div>
+            <input
+              id="loop-video-file-input"
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,video/*"
+              onChange={(e) => void handleVideoFileSelect('loop', e)}
+              style={{ display: 'none' }}
+            />
+            <label htmlFor="loop-video-file-input" className="video-upload-trigger-btn">
+              {uploadingSlot === 'loop'
+                ? 'Menyimpan Video Looping...'
+                : loopVideoRecord
+                  ? 'Ganti File Video Looping Akhir (.MP4 / .WebM)'
+                  : '+ Upload Video Looping Penutup (.MP4 / .WebM)'}
+            </label>
+
+            {loopVideoRecord ? (
+              <div className="uploaded-video-card">
+                {loopPreviewUrl ? (
+                  <video
+                    src={loopPreviewUrl}
+                    className="uploaded-video-thumb"
+                    muted
+                    playsInline
+                    onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.pause();
+                      e.currentTarget.currentTime = 0;
+                    }}
+                  />
+                ) : null}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: '0.82rem',
+                      color: 'var(--emerald-live)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    ✓ {loopVideoRecord.fileName}
+                  </div>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
+                    {formatBytesLabel(loopVideoRecord.sizeBytes)} &bull; Loop terus sampai ditutup panitia
+                  </div>
+                </div>
+                <button
+                  id="remove-loop-video-btn"
+                  type="button"
+                  className="ghost-btn"
+                  style={{ padding: '0.35rem 0.65rem', fontSize: '0.74rem' }}
+                  onClick={() => void handleClearLocalVideo('loop')}
+                >
+                  Hapus
+                </button>
+              </div>
+            ) : null}
+
+            <input
+              id="loop-video-url-input"
+              type="url"
+              className="text-input"
+              placeholder="Atau URL Video Looping (opsional: https://.../looping-ready2027.mp4)"
+              value={loopUrlInput}
+              onChange={(e) => setLoopUrlInput(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="video-fit-select"
+              style={{
+                display: 'block',
+                fontSize: '0.76rem',
+                color: 'var(--text-secondary)',
+                marginBottom: '0.3rem',
+              }}
+            >
+              Rasio Tampilan Video di Layar 4K
+            </label>
+            <select
+              id="video-fit-select"
+              className="select-input"
+              value={fitMode}
+              onChange={(e) => handleFitChange(e.target.value as VideoFitMode)}
+            >
+              <option value="contain">Utuh Penuh 16:9 (Tidak Terpotong)</option>
+              <option value="cover">Full Layar Penuh Tanpa Tepi (Cover)</option>
+            </select>
           </div>
         </div>
 

@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_SESSION_TEMPLATE,
   MAX_DELTA_PER_FLUSH,
+  adminBoostEnergy,
   ensureMainSessionInitialized,
   ensureParticipantRegisteredForRound,
   getExistingPrivateProfile,
@@ -81,7 +82,10 @@ export const App: React.FC = () => {
   const [showHostModal, setShowHostModal] = useState(false);
   const [showNameModal, setShowNameModal] = useState(false);
   const [isFirstNameSetup, setIsFirstNameSetup] = useState(false);
-  const [videoPreviewTrigger, setVideoPreviewTrigger] = useState(0);
+  const [videoPreviewRequest, setVideoPreviewRequest] = useState<{
+    seq: number;
+    phase: 'finale' | 'loop';
+  } | null>(null);
 
   const [authBannerMsg, setAuthBannerMsg] = useState<string | null>(null);
   const [showStandaloneLink, setShowStandaloneLink] = useState<boolean>(() =>
@@ -610,11 +614,26 @@ export const App: React.FC = () => {
             recentPulses={recentPulses}
             isAuthenticated={Boolean(user)}
             soundMuted={soundMuted}
-            externalVideoPreviewTrigger={videoPreviewTrigger}
+            externalVideoPreviewRequest={videoPreviewRequest}
             onRequestSignIn={handleSignIn}
             onOpenLeaderboard={() => switchTab('leaderboard')}
             onOpenHostControls={
               user && isCommitteeMember ? () => setShowHostModal(true) : undefined
+            }
+            onBoostEnergy={
+              user && isCommitteeMember
+                ? async (amount: number) => {
+                    await adminBoostEnergy({
+                      user,
+                      roundNumber: effectiveSession.roundNumber,
+                      amount,
+                      realName: realNameRef.current || 'Panitia CAC Tegal',
+                      organization: 'Panitia CAC Tegal 52',
+                      colorId: colorIdRef.current,
+                      emote: emoteRef.current,
+                    });
+                  }
+                : undefined
             }
           />
         ) : (
@@ -643,9 +662,20 @@ export const App: React.FC = () => {
           user={user}
           session={effectiveSession}
           onClose={() => setShowHostModal(false)}
-          onPreviewFinaleVideo={() => {
+          onPreviewFinaleVideo={(phase) => {
             switchTab('stage');
-            setVideoPreviewTrigger((n) => n + 1);
+            setVideoPreviewRequest((prev) => ({ seq: (prev?.seq || 0) + 1, phase }));
+          }}
+          onBoostEnergy={async (amount: number) => {
+            await adminBoostEnergy({
+              user,
+              roundNumber: effectiveSession.roundNumber,
+              amount,
+              realName: realNameRef.current || 'Panitia CAC Tegal',
+              organization: 'Panitia CAC Tegal 52',
+              colorId: colorIdRef.current,
+              emote: emoteRef.current,
+            });
           }}
         />
       ) : null}
