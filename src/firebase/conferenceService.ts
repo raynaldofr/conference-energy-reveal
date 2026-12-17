@@ -673,40 +673,39 @@ export async function resizeLogoImageToDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Format gambar logo tidak dikenali.'));
       img.onload = () => {
-        const maxDim = 220;
-        let width = img.naturalWidth || 220;
-        let height = img.naturalHeight || 220;
-        if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.max(1, Math.round(width * ratio));
-          height = Math.max(1, Math.round(height * ratio));
+        const candidateDims = [180, 152, 128, 108];
+        for (const maxDim of candidateDims) {
+          let width = img.naturalWidth || maxDim;
+          let height = img.naturalHeight || maxDim;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Gagal memproses kanvas logo.'));
+            return;
+          }
+          ctx.clearRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+
+          const pngUrl = canvas.toDataURL('image/png');
+          if (pngUrl.length <= MAX_CUSTOM_LOGO_LENGTH) {
+            resolve(pngUrl);
+            return;
+          }
         }
 
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Gagal memproses kanvas logo.'));
-          return;
-        }
-        ctx.clearRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-
-        let dataUrl = canvas.toDataURL('image/webp', 0.84);
-        if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > MAX_CUSTOM_LOGO_LENGTH) {
-          dataUrl = canvas.toDataURL('image/webp', 0.68);
-        }
-        if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > MAX_CUSTOM_LOGO_LENGTH) {
-          dataUrl = canvas.toDataURL('image/png');
-        }
-        if (dataUrl.length > MAX_CUSTOM_LOGO_LENGTH) {
-          reject(
-            new Error('Ukuran gambar terlalu kompleks. Gunakan gambar PNG/WebP transparan yang lebih ringkas.')
-          );
-          return;
-        }
-        resolve(dataUrl);
+        reject(
+          new Error(
+            'Ukuran gambar terlalu kompleks. Gunakan gambar PNG transparan yang lebih ringkas.'
+          )
+        );
       };
       img.src = String(reader.result);
     };

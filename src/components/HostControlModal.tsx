@@ -19,11 +19,23 @@ import {
   subscribeToCommitteeRoster,
   updateSessionConfiguration,
 } from '../firebase/conferenceService';
+import {
+  StoredLocalFinaleVideo,
+  VideoFitMode,
+  clearLocalFinaleVideoFile,
+  formatBytesLabel,
+  getLocalFinaleVideoRecord,
+  readFinaleVideoUrlPrefs,
+  saveFinaleVideoUrlPrefs,
+  saveLocalFinaleVideoFile,
+  updateLocalFinaleVideoOptions,
+} from '../utils/finaleVideoStore';
 
 interface HostControlModalProps {
   user: User;
   session: ConferenceSession;
   onClose: () => void;
+  onPreviewFinaleVideo?: () => void;
 }
 
 const TARGET_PRESETS = [260, 520, 1000, 2600, 5200, 10000];
@@ -32,6 +44,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
   user,
   session,
   onClose,
+  onPreviewFinaleVideo,
 }) => {
   const [eventTitle, setEventTitle] = useState(session.eventTitle);
   const [eventSubtitle, setEventSubtitle] = useState(session.eventSubtitle);
@@ -42,6 +55,20 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
   const [logoPreset, setLogoPreset] = useState<LogoPreset>(session.logoPreset);
   const [logoCustomUrl, setLogoCustomUrl] = useState(session.logoCustomUrl);
   const [logoLabel, setLogoLabel] = useState(session.logoLabel);
+
+  // Finale 100% Video Upload & Configuration State
+  const [localVideoRecord, setLocalVideoRecord] = useState<StoredLocalFinaleVideo | null>(null);
+  const [localVideoPreviewUrl, setLocalVideoPreviewUrl] = useState<string>('');
+  const [videoUrlInput, setVideoUrlInput] = useState<string>(
+    () => readFinaleVideoUrlPrefs().videoUrl
+  );
+  const [loopVideo, setLoopVideo] = useState<boolean>(
+    () => readFinaleVideoUrlPrefs().loopVideo
+  );
+  const [fitMode, setFitMode] = useState<VideoFitMode>(
+    () => readFinaleVideoUrlPrefs().fitMode
+  );
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
 
   const [committeeList, setCommitteeList] = useState<CommitteeMemberDoc[]>([]);
   const [newCommitteeEmail, setNewCommitteeEmail] = useState('');
@@ -54,6 +81,27 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isPrimaryAdmin = isPrimaryOrganizerAdmin(user);
+
+  // Load any stored local 4K video from IndexedDB for preview
+  useEffect(() => {
+    let activeObjUrl = '';
+    getLocalFinaleVideoRecord()
+      .then((rec) => {
+        if (!rec) return;
+        setLocalVideoRecord(rec);
+        setLoopVideo(rec.loopVideo);
+        setFitMode(rec.fitMode);
+        activeObjUrl = URL.createObjectURL(rec.blob);
+        setLocalVideoPreviewUrl(activeObjUrl);
+      })
+      .catch(() => {});
+
+    return () => {
+      if (activeObjUrl) {
+        URL.revokeObjectURL(activeObjUrl);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isPrimaryAdmin) return;
@@ -69,6 +117,49 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
     );
     return () => unsub();
   }, [user, isPrimaryAdmin]);
+
+  const handleVideoFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingVideo(true);
+    setErrorMsg(null);
+    try {
+      const saved = await saveLocalFinaleVideoFile(file, { loopVideo, fitMode });
+      setLocalVideoRecord(saved);
+      if (localVideoPreviewUrl) {
+        URL.revokeObjectURL(localVideoPreviewUrl);
+      }
+      setLocalVideoPreviewUrl(URL.createObjectURL(saved.blob));
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal menyimpan file video finale.'
+      );
+    } finally {
+      setIsUploadingVideo(false);
+    }
+  };
+
+  const handleClearLocalVideo = async () => {
+    setErrorMsg(null);
+    try {
+      await clearLocalFinaleVideoFile();
+      if (localVideoPreviewUrl) {
+        URL.revokeObjectURL(localVideoPreviewUrl);
+      }
+      setLocalVideoPreviewUrl('');
+      setLocalVideoRecord(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menghapus video lokal.');
+    }
+  };
+
+  const handleVideoOptionChange = async (nextLoop: boolean, nextFit: VideoFitMode) => {
+    setLoopVideo(nextLoop);
+    setFitMode(nextFit);
+    await updateLocalFinaleVideoOptions({ loopVideo: nextLoop, fitMode: nextFit }).catch(
+      () => {}
+    );
+  };
 
   const applyOfficialCacTegalPreset = () => {
     setEventTitle(DEFAULT_SESSION_TEMPLATE.eventTitle);
@@ -127,6 +218,13 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
     setIsSaving(true);
     setErrorMsg(null);
     try {
+      saveFinaleVideoUrlPrefs({
+        videoUrl: videoUrlInput,
+        loopVideo,
+        fitMode,
+      });
+      await updateLocalFinaleVideoOptions({ loopVideo, fitMode }).catch(() => {});
+
       const payload: SessionSettingsUpdate = {
         eventTitle,
         eventSubtitle,
@@ -162,6 +260,8 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
     }
   };
 
+  const hasAnyFinaleVideo = Boolean(localVideoRecord || videoUrlInput.trim());
+
   return (
     <div
       className="modal-backdrop"
@@ -169,7 +269,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
       aria-modal="true"
       aria-labelledby="host-modal-title"
     >
-      <div className="modal-panel" style={{ maxWidth: '640px' }}>
+      <div className="modal-panel" style={{ maxWidth: '660px' }}>
         <div className="modal-header">
           <h2 id="host-modal-title">Kontrol Panitia — CAC Tegal 52</h2>
           <button
@@ -188,17 +288,189 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
           </div>
         ) : null}
 
-        {/* PRIMARY ADMIN COMMITTEE MANAGER (reimundoraynaldo@gmail.com ONLY) */}
+        {/* ================================================================
+            SECTION 1: UPLOAD VIDEO FINALE SAAT LOGO TERISI PENUH 100%
+           ================================================================ */}
+        <div className="finale-video-admin-box">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+              flexWrap: 'wrap',
+              marginBottom: '0.4rem',
+            }}
+          >
+            <div className="bnd-kicker-tag" style={{ marginBottom: 0 }}>
+              🎬 VIDEO FINALE (OTOMATIS PUTAR SAAT ENERGI 100% PENUH)
+            </div>
+            {hasAnyFinaleVideo && onPreviewFinaleVideo ? (
+              <button
+                id="modal-test-finale-video-btn"
+                type="button"
+                className="primary-btn"
+                style={{ padding: '0.4rem 0.85rem', fontSize: '0.76rem' }}
+                onClick={() => {
+                  saveFinaleVideoUrlPrefs({ videoUrl: videoUrlInput, loopVideo, fitMode });
+                  onClose();
+                  onPreviewFinaleVideo();
+                }}
+              >
+                ▶ Uji Putar Video Sekarang
+              </button>
+            ) : null}
+          </div>
+
+          <p
+            style={{
+              margin: '0 0 0.85rem',
+              fontSize: '0.8rem',
+              color: 'var(--text-secondary)',
+              lineHeight: 1.5,
+            }}
+          >
+            Unggah file video buatan Anda (<strong>.MP4 / .WebM / .MOV</strong> — bebas ukuran
+            hingga ratusan MB / 4K penuh, tersimpan langsung di browser laptop proyektor ini agar{' '}
+            <strong>anti-buffering</strong> saat acara berlangsung).
+          </p>
+
+          <div className="video-upload-dropzone">
+            <input
+              id="finale-video-file-input"
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,video/*"
+              onChange={handleVideoFileSelect}
+              style={{ display: 'none' }}
+            />
+            <label htmlFor="finale-video-file-input" className="video-upload-trigger-btn">
+              {isUploadingVideo
+                ? 'Menyimpan Video 4K...'
+                : localVideoRecord
+                  ? 'Ganti File Video Lokal (.MP4 / .WebM)'
+                  : '+ Upload File Video Finale dari Perangkat Ini'}
+            </label>
+
+            {localVideoRecord ? (
+              <div className="uploaded-video-card">
+                {localVideoPreviewUrl ? (
+                  <video
+                    src={localVideoPreviewUrl}
+                    className="uploaded-video-thumb"
+                    muted
+                    playsInline
+                    onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.pause();
+                      e.currentTarget.currentTime = 0;
+                    }}
+                  />
+                ) : null}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: '0.84rem',
+                      color: 'var(--emerald-live)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    ✓ {localVideoRecord.fileName}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                    Ukuran: {formatBytesLabel(localVideoRecord.sizeBytes)} &bull; Siap diputar
+                    instan tanpa internet saat 100%
+                  </div>
+                </div>
+                <button
+                  id="remove-local-video-btn"
+                  type="button"
+                  className="ghost-btn"
+                  style={{ padding: '0.38rem 0.7rem', fontSize: '0.75rem' }}
+                  onClick={() => void handleClearLocalVideo()}
+                >
+                  Hapus
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="form-field" style={{ marginTop: '0.8rem', marginBottom: '0.75rem' }}>
+            <label htmlFor="finale-video-url-input">
+              Atau Link URL Video Online (Opsional — Direct HTTPS .MP4 / YouTube)
+            </label>
+            <input
+              id="finale-video-url-input"
+              type="url"
+              className="text-input"
+              placeholder="https://contoh.com/video-ready-2027-tegal.mp4"
+              value={videoUrlInput}
+              onChange={(e) => setVideoUrlInput(e.target.value)}
+            />
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '0.75rem',
+            }}
+          >
+            <div>
+              <label
+                htmlFor="video-fit-select"
+                style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}
+              >
+                Rasio Tampilan Video di Layar 4K
+              </label>
+              <select
+                id="video-fit-select"
+                className="select-input"
+                value={fitMode}
+                onChange={(e) =>
+                  void handleVideoOptionChange(loopVideo, e.target.value as VideoFitMode)
+                }
+              >
+                <option value="contain">Utuh Penuh 16:9 (Tidak Terpotong)</option>
+                <option value="cover">Full Layar Penuh Tanpa Tepi (Cover)</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="video-end-behavior-select"
+                style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}
+              >
+                Setelah Video Selesai Diputar
+              </label>
+              <select
+                id="video-end-behavior-select"
+                className="select-input"
+                value={loopVideo ? 'loop' : 'hold'}
+                onChange={(e) =>
+                  void handleVideoOptionChange(e.target.value === 'loop', fitMode)
+                }
+              >
+                <option value="hold">Tahan di Frame Terakhir (End-Card Tetap Tampil)</option>
+                <option value="loop">Putar Berulang Otomatis (Loop)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* ================================================================
+            SECTION 2: PRIMARY ADMIN COMMITTEE MANAGER
+           ================================================================ */}
         {isPrimaryAdmin ? (
           <div className="committee-manager-box">
             <div className="bnd-kicker-tag" style={{ marginBottom: '0.25rem' }}>
               MANAJEMEN AKSES PANITIA
             </div>
             <p style={{ margin: '0 0 0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-              Hanya Gmail yang terdaftar di bawah ini yang melihat menu{' '}
-              <strong>Layar Utama 4K</strong>, <strong>Statistik &amp; Reward</strong>, dan{' '}
-              <strong>Panel Panitia</strong>. Peserta lainnya otomatis fokus ke layar{' '}
-              <strong>Share Energy</strong>.
+              Hanya Gmail di bawah ini yang melihat menu <strong>Layar Utama 4K</strong>,{' '}
+              <strong>Statistik &amp; Reward</strong>, dan <strong>Panel Panitia</strong>.
             </p>
 
             {committeeRulesNotice ? (
@@ -209,8 +481,8 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
                   marginBottom: '0.65rem',
                 }}
               >
-                Catatan: Pastikan blok aturan terbaru `confCommittee` sudah di-Publish di Rules
-                console agar penambahan email panitia aktif.
+                Catatan: Pastikan pembaruan aturan akses panitia terbaru sudah diaktifkan agar
+                penambahan email panitia tersimpan.
               </div>
             ) : null}
 
@@ -261,34 +533,34 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
           </div>
         ) : null}
 
-        <div
-          style={{
-            marginBottom: '1.1rem',
-            padding: '0.7rem 0.9rem',
-            borderRadius: 'var(--radius-sm)',
-            background: 'rgba(0, 194, 255, 0.08)',
-            border: '1px solid rgba(0, 194, 255, 0.22)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.75rem',
-            flexWrap: 'wrap',
-          }}
-        >
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>
-            Reset teks ke preset resmi <strong>BRAND NEW DAY — ASO Tegal 52</strong>:
-          </span>
-          <button
-            id="apply-cactegal-preset-btn"
-            type="button"
-            className="ghost-btn"
-            onClick={applyOfficialCacTegalPreset}
-          >
-            Isi Preset CAC Tegal 52
-          </button>
-        </div>
-
         <form onSubmit={handleSave}>
+          <div
+            style={{
+              marginBottom: '1rem',
+              padding: '0.68rem 0.9rem',
+              borderRadius: 'var(--radius-sm)',
+              background: 'rgba(0, 194, 255, 0.08)',
+              border: '1px solid rgba(0, 194, 255, 0.22)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>
+              Gunakan logo PNG transparan resmi <strong>ASO Tegal 52</strong>:
+            </span>
+            <button
+              id="apply-cactegal-preset-btn"
+              type="button"
+              className="ghost-btn"
+              onClick={applyOfficialCacTegalPreset}
+            >
+              Reset ke Logo Resmi ASO Tegal 52
+            </button>
+          </div>
+
           <div className="form-field">
             <label htmlFor="host-event-title">Judul Utama Acara</label>
             <input
@@ -299,18 +571,6 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
               required
               value={eventTitle}
               onChange={(e) => setEventTitle(e.target.value)}
-            />
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="host-event-subtitle">Subjudul / Ajakan MC</label>
-            <input
-              id="host-event-subtitle"
-              type="text"
-              className="text-input"
-              maxLength={140}
-              value={eventSubtitle}
-              onChange={(e) => setEventSubtitle(e.target.value)}
             />
           </div>
 
@@ -369,8 +629,8 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
           </div>
 
           <div className="form-field">
-            <label>Aura Tameng ASO Tegal 52</label>
-            <div className="preset-chips" style={{ marginBottom: '0.75rem' }}>
+            <label>Aura Pendaran Tameng ASO Tegal 52</label>
+            <div className="preset-chips">
               <button
                 type="button"
                 className={`preset-chip ${logoType === 'preset' && logoPreset === 'crest' ? 'selected' : ''}`}
@@ -417,27 +677,18 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
                   border: '1px solid var(--hairline)',
                   borderRadius: 'var(--radius-sm)',
                   padding: '0.85rem',
-                  marginBottom: '0.75rem',
+                  marginTop: '0.7rem',
                 }}
               >
                 <label htmlFor="host-logo-upload" style={{ marginBottom: '0.4rem' }}>
-                  Unggah File PNG / SVG / WebP Transparan
+                  Unggah File PNG / SVG Transparan
                 </label>
                 <input
                   id="host-logo-upload"
                   type="file"
-                  accept="image/png,image/svg+xml,image/webp"
+                  accept="image/png,image/svg+xml"
                   onChange={handleLogoFileUpload}
-                  style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '0.65rem' }}
-                />
-                <label htmlFor="host-logo-url">Atau URL Gambar HTTPS</label>
-                <input
-                  id="host-logo-url"
-                  type="text"
-                  className="text-input"
-                  placeholder="https://contoh.com/logo.png"
-                  value={logoCustomUrl.startsWith('data:') ? '' : logoCustomUrl}
-                  onChange={(e) => setLogoCustomUrl(e.target.value)}
+                  style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}
                 />
               </div>
             ) : null}

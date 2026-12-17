@@ -3,8 +3,14 @@ import QRCode from 'qrcode';
 import { ConferenceParticipant, ConferenceSession, EnergyPulse } from '../types/conference';
 import { ConferenceEmblem } from './ConferenceEmblem';
 import { QuantumEnergyCanvas } from './QuantumEnergyCanvas';
-import { Ready2027CinemaOverlay } from './Ready2027CinemaOverlay';
+import { FinaleVideoOverlay } from './FinaleVideoOverlay';
 import { playStageBeamImpactTone } from '../utils/soundEffects';
+import {
+  FINALE_VIDEO_CHANGED_EVENT,
+  VideoFitMode,
+  getLocalFinaleVideoRecord,
+  readFinaleVideoUrlPrefs,
+} from '../utils/finaleVideoStore';
 
 interface LogoRevealStageProps {
   session: ConferenceSession;
@@ -15,6 +21,7 @@ interface LogoRevealStageProps {
   recentPulses: EnergyPulse[];
   isAuthenticated: boolean;
   soundMuted: boolean;
+  externalVideoPreviewTrigger?: number;
   onRequestSignIn: () => void;
   onOpenLeaderboard: () => void;
   onOpenHostControls?: () => void;
@@ -29,6 +36,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   recentPulses,
   isAuthenticated,
   soundMuted,
+  externalVideoPreviewTrigger = 0,
   onRequestSignIn,
   onOpenLeaderboard,
   onOpenHostControls,
@@ -40,14 +48,20 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   const [showQrDock, setShowQrDock] = useState(true);
   const [demo120Active, setDemo120Active] = useState(false);
   const [demoProgressPct, setDemoProgressPct] = useState<number | null>(null);
-  const [showReady2027Cinema, setShowReady2027Cinema] = useState(false);
+
+  // Admin Finale Video State (Local IndexedDB 4K File takes priority, then Cloud URL)
+  const [finaleVideoSrc, setFinaleVideoSrc] = useState<string>('');
+  const [finaleVideoLabel, setFinaleVideoLabel] = useState<string>('');
+  const [finaleLoop, setFinaleLoop] = useState<boolean>(false);
+  const [finaleFit, setFinaleFit] = useState<VideoFitMode>('contain');
+  const [isPlayingFinaleVideo, setIsPlayingFinaleVideo] = useState(false);
 
   const [qrSvg, setQrSvg] = useState<string>('');
   const [joinUrlDisplay, setJoinUrlDisplay] = useState<string>('');
   const [coreRatio, setCoreRatio] = useState({ x: 0.5, y: 0.5 });
   const [impactPulse, setImpactPulse] = useState(false);
 
-  const autoCinemaPlayedRoundRef = useRef<number | null>(null);
+  const autoVideoPlayedRoundRef = useRef<number | null>(null);
   const prevPctRef = useRef<number>(0);
 
   const target = Math.max(50, session.targetEnergy);
@@ -59,20 +73,62 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   const effectivePct = demoProgressPct !== null ? demoProgressPct : realPct;
   const isFullyRevealed = effectivePct >= 100;
 
-  // Progressive bottom-to-top materialization of the transparent ASO Tegal 52 Tameng
   const topInsetPct = Math.max(0, 100 - effectivePct);
   const revealClipPath = `inset(${topInsetPct.toFixed(1)}% 0% 0% 0%)`;
 
-  // Subtle translucent halo progress arc around the Tameng
   const radius = 204;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (effectivePct / 100) * circumference;
 
-  const isCleanCustomLogo =
-    session.logoType === 'custom' &&
-    Boolean(session.logoCustomUrl) &&
-    !session.logoCustomUrl.startsWith('data:image/jpeg');
-  const activeLogoSrc = isCleanCustomLogo ? session.logoCustomUrl : '/aso-tegal-52.png';
+  // Load & sync configured Finale 100% Video from IndexedDB or URL prefs
+  const reloadConfiguredFinaleVideo = useCallback(async () => {
+    const urlPrefs = readFinaleVideoUrlPrefs();
+    try {
+      const localRec = await getLocalFinaleVideoRecord();
+      if (localRec && localRec.blob) {
+        const objUrl = URL.createObjectURL(localRec.blob);
+        setFinaleVideoSrc((prev) => {
+          if (prev && prev.startsWith('blob:')) {
+            URL.revokeObjectURL(prev);
+          }
+          return objUrl;
+        });
+        setFinaleVideoLabel(localRec.fileName);
+        setFinaleLoop(localRec.loopVideo);
+        setFinaleFit(localRec.fitMode);
+        return;
+      }
+    } catch {
+      // Fallback to URL prefs if IndexedDB unavailable
+    }
+
+    setFinaleVideoSrc((prev) => {
+      if (prev && prev.startsWith('blob:')) {
+        URL.revokeObjectURL(prev);
+      }
+      return urlPrefs.videoUrl;
+    });
+    setFinaleVideoLabel(urlPrefs.videoUrl ? 'Link Video Online' : '');
+    setFinaleLoop(urlPrefs.loopVideo);
+    setFinaleFit(urlPrefs.fitMode);
+  }, []);
+
+  useEffect(() => {
+    void reloadConfiguredFinaleVideo();
+    const handler = () => {
+      void reloadConfiguredFinaleVideo();
+    };
+    window.addEventListener(FINALE_VIDEO_CHANGED_EVENT, handler);
+    return () => {
+      window.removeEventListener(FINALE_VIDEO_CHANGED_EVENT, handler);
+    };
+  }, [reloadConfiguredFinaleVideo]);
+
+  useEffect(() => {
+    if (externalVideoPreviewTrigger > 0 && finaleVideoSrc) {
+      setIsPlayingFinaleVideo(true);
+    }
+  }, [externalVideoPreviewTrigger, finaleVideoSrc]);
 
   const measureCoreCenter = useCallback(() => {
     const stageEl = stageRef.current;
@@ -96,54 +152,57 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
     return () => window.removeEventListener('resize', measureCoreCenter);
   }, [measureCoreCenter, isFullscreen, showQrDock]);
 
-  // Auto-launch the Grand Finale "READY 2027 TEGAL" Cinematic Movie when energy reaches 100%!
+  // Auto-play the Admin's Uploaded Finale Video when energy reaches 100%!
   useEffect(() => {
     if (
       effectivePct >= 100 &&
       prevPctRef.current < 100 &&
-      autoCinemaPlayedRoundRef.current !== session.roundNumber
+      Boolean(finaleVideoSrc) &&
+      autoVideoPlayedRoundRef.current !== session.roundNumber
     ) {
-      autoCinemaPlayedRoundRef.current = session.roundNumber;
+      autoVideoPlayedRoundRef.current = session.roundNumber;
       const timer = window.setTimeout(() => {
-        setShowReady2027Cinema(true);
-      }, 1150);
+        setIsPlayingFinaleVideo(true);
+      }, 1300);
       prevPctRef.current = effectivePct;
       return () => window.clearTimeout(timer);
     }
     prevPctRef.current = effectivePct;
-  }, [effectivePct, session.roundNumber]);
+  }, [effectivePct, finaleVideoSrc, session.roundNumber]);
 
-  // Reset auto-cinema tracker when starting a new round
+  // Reset playback state when starting a new round
   useEffect(() => {
     if (realPct < 100 && demoProgressPct === null) {
-      autoCinemaPlayedRoundRef.current = null;
-      setShowReady2027Cinema(false);
+      autoVideoPlayedRoundRef.current = null;
+      setIsPlayingFinaleVideo(false);
     }
   }, [session.roundNumber, realPct, demoProgressPct]);
 
-  // Optional 120-Participant Rehearsal Simulation climbs smoothly from current % to 100% and triggers Ready 2027 cinema!
+  // 120-Participant Rehearsal Simulation climbs smoothly to 100% and triggers the uploaded Finale Video if set!
   useEffect(() => {
     if (!demo120Active) {
       setDemoProgressPct(null);
       return;
     }
-    setDemoProgressPct((prev) => (prev !== null && prev < 95 ? prev : 12));
+    setDemoProgressPct((prev) => (prev !== null && prev < 95 ? prev : 15));
     const timer = window.setInterval(() => {
       setDemoProgressPct((prev) => {
-        const cur = prev ?? 12;
+        const cur = prev ?? 15;
         if (cur >= 100) {
           window.clearInterval(timer);
           window.setTimeout(() => {
             setDemo120Active(false);
-            setShowReady2027Cinema(true);
-          }, 900);
+            if (finaleVideoSrc) {
+              setIsPlayingFinaleVideo(true);
+            }
+          }, 1100);
           return 100;
         }
-        return Math.min(100, cur + 3.4);
+        return Math.min(100, cur + 3.5);
       });
-    }, 320);
+    }, 300);
     return () => window.clearInterval(timer);
-  }, [demo120Active]);
+  }, [demo120Active, finaleVideoSrc]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -189,7 +248,6 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
         await stageRef.current.requestFullscreen();
       }
     } catch {
-      // Fallback CSS fullscreen if browser blocks requestFullscreen
       setIsFullscreen(true);
     }
   };
@@ -213,12 +271,22 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
 
   return (
     <div>
-      {/* Panitia Control Bar — ONLY shown outside Fullscreen so Fullscreen stays 100% pure Logo & Animation! */}
+      {/* Panitia Operator Bar — ONLY visible outside Fullscreen */}
       {!isFullscreen ? (
         <div className="stage-operator-toolbar">
           <div>
             <div className="bnd-kicker-tag">STAGE OPERATOR CONSOLE &bull; CAC TEGAL 52</div>
             <h1 className="operator-heading">{session.eventTitle}</h1>
+            <span
+              style={{
+                fontSize: '0.76rem',
+                color: finaleVideoSrc ? 'var(--emerald-live)' : 'var(--text-secondary)',
+              }}
+            >
+              {finaleVideoSrc
+                ? `🎬 Video Finale 100% Siap: ${finaleVideoLabel}`
+                : '🎬 Belum ada Video Finale 100% (Upload video Anda di Panel Panitia)'}
+            </span>
           </div>
 
           <div className="stage-hud-controls">
@@ -238,21 +306,32 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
               type="button"
               className="ghost-btn hud-mini-btn"
               onClick={() => {
-                setShowReady2027Cinema(false);
+                setIsPlayingFinaleVideo(false);
                 setDemo120Active((v) => !v);
               }}
             >
               {demo120Active ? 'Hentikan Simulasi 120' : 'Simulasi 120 Peserta'}
             </button>
 
-            <button
-              id="stage-play-cinema-btn"
-              type="button"
-              className="ghost-btn hud-mini-btn"
-              onClick={() => setShowReady2027Cinema(true)}
-            >
-              Putar Video Ready 2027
-            </button>
+            {finaleVideoSrc ? (
+              <button
+                id="stage-play-finale-video-btn"
+                type="button"
+                className="ghost-btn hud-mini-btn"
+                onClick={() => setIsPlayingFinaleVideo(true)}
+              >
+                ▶ Uji Video Finale
+              </button>
+            ) : onOpenHostControls ? (
+              <button
+                id="stage-upload-video-shortcut-btn"
+                type="button"
+                className="ghost-btn hud-mini-btn"
+                onClick={onOpenHostControls}
+              >
+                + Upload Video Finale
+              </button>
+            ) : null}
 
             <button
               id="stage-toggle-qr-btn"
@@ -270,7 +349,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                 className="ghost-btn hud-mini-btn"
                 onClick={onOpenHostControls}
               >
-                Atur Target &amp; Sesi
+                Panel Panitia
               </button>
             ) : null}
 
@@ -286,25 +365,25 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
         </div>
       ) : null}
 
-      {/* THE 4K STAGE CANVAS CONTAINER */}
+      {/* 4K STAGE PROJECTION FRAME */}
       <section
         ref={stageRef}
         className={`stage-frame ${isFullscreen ? 'fullscreen-active pure-logo-focus' : ''}`}
         aria-label="Layar Utama 4K ASO Tegal 52"
       >
-        {/* Post-100% Grand Finale Cinematic Movie: Mountains -> Valleys -> Futuristic Megatower ("READY 2027 TEGAL") */}
-        {showReady2027Cinema ? (
-          <Ready2027CinemaOverlay
-            logoSrc={activeLogoSrc}
+        {isPlayingFinaleVideo && finaleVideoSrc ? (
+          <FinaleVideoOverlay
+            videoSrc={finaleVideoSrc}
+            loopVideo={finaleLoop}
+            fitMode={finaleFit}
             soundMuted={soundMuted}
             isFullscreen={isFullscreen}
             onExitFullscreen={exitFullscreen}
-            onCloseCinema={() => setShowReady2027Cinema(false)}
+            onCloseVideo={() => setIsPlayingFinaleVideo(false)}
             onOpenLeaderboard={onOpenLeaderboard}
           />
         ) : (
           <>
-            {/* 4K 60fps Multi-Spectrum Rays + 120 Participant Star Constellation + Incoming Energy Beams */}
             <QuantumEnergyCanvas
               progressPct={effectivePct}
               participants={participants}
@@ -318,7 +397,6 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
 
             <div className="horizon-v-ribbons" aria-hidden="true" />
 
-            {/* IN FULLSCREEN: ONLY ONE DISCREET CLOSE FULLSCREEN BUTTON — ZERO OTHER SETTINGS OR CLUTTER! */}
             {isFullscreen ? (
               <button
                 id="exit-pure-fullscreen-btn"
@@ -338,7 +416,6 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                 }`}
               >
                 <div className="logo-vault">
-                  {/* Pure Transparent Tameng Core (No dark background box — merges seamlessly into the festive rays!) */}
                   <div
                     ref={coreVaultRef}
                     className={`tameng-sanctuary ${impactPulse ? 'impact-surge' : ''} ${
@@ -422,7 +499,6 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                     </div>
                   </div>
 
-                  {/* Minimalist Sleek Charge Readout floating gently below the shield tip */}
                   <div className="pure-charge-badge">
                     <span className="pure-charge-pct">{effectivePct.toFixed(0)}%</span>
                     {!isFullscreen ? (
@@ -436,10 +512,9 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                   </div>
                 </div>
 
-                {/* QR Code Join Dock ONLY shown outside Fullscreen so Fullscreen is 100% pure Logo & Festive Animation */}
                 {!isFullscreen && showQrDock ? (
                   <aside className="stage-side-dock" aria-label="Pindai QR untuk kirim energi">
-                    <div className="dock-kicker">SCAN &amp; KIRIM POWER</div>
+                    <div className="dock-kicker">SCAN &amp; SHARE ENERGY</div>
                     <div className="qr-frame">
                       {qrSvg ? (
                         <div
@@ -451,7 +526,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                       )}
                     </div>
                     <p className="qr-caption">
-                      Scan dengan kamera HP, masuk nama asli, dan kirimkan energi ke tameng{' '}
+                      Scan QR, isi nama asli, pilih warna &amp; emot, lalu tembakkan energi ke{' '}
                       <strong>ASO Tegal 52</strong>!
                     </p>
                     {joinUrlDisplay ? (
@@ -465,21 +540,24 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                 <div className="stage-reveal-banner">
                   <div>
                     <strong className="reveal-headline">
-                      ASO TEGAL 52 MENYALA 100% — READY 2027 TEGAL!
+                      ASO TEGAL 52 MENYALA PENUH 100%!
                     </strong>
                     <span className="reveal-subcopy">
-                      Putar kembali video sinematik puncak menara atau tampilkan podium peraih{' '}
-                      <strong>{session.rewardTitle}</strong>.
+                      {finaleVideoSrc
+                        ? 'Putar kembali Video Finale Anda atau buka Podium Pemenang Reward.'
+                        : 'Saatnya menampilkan Podium Pemenang Reward.'}
                     </span>
                   </div>
                   <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="ghost-btn"
-                      onClick={() => setShowReady2027Cinema(true)}
-                    >
-                      Putar Video Ready 2027
-                    </button>
+                    {finaleVideoSrc ? (
+                      <button
+                        type="button"
+                        className="ghost-btn"
+                        onClick={() => setIsPlayingFinaleVideo(true)}
+                      >
+                        ▶ Putar Video Finale
+                      </button>
+                    ) : null}
                     <button
                       id="stage-view-winners-btn"
                       type="button"

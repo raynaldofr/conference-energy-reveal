@@ -10,9 +10,9 @@ interface ConferenceEmblemProps {
 }
 
 /**
- * Renders the surgically cleaned transparent ASO Tegal 52 shield (/aso-tegal-52.png).
- * Automatically ignores legacy opaque JPEG custom uploads that had black square backgrounds
- * so the shield always floats cleanly with zero black box.
+ * Renders the official native-transparent ASO Tegal 52 PNG (/aso-tegal-52-official.png).
+ * Automatically ignores legacy opaque JPEG/WebP custom uploads from earlier tests
+ * that contained black square backgrounds.
  */
 export const ConferenceEmblem: React.FC<ConferenceEmblemProps> = ({
   logoType,
@@ -24,9 +24,10 @@ export const ConferenceEmblem: React.FC<ConferenceEmblemProps> = ({
   const isCleanCustom =
     logoType === 'custom' &&
     Boolean(logoCustomUrl) &&
-    !logoCustomUrl.startsWith('data:image/jpeg');
+    !logoCustomUrl.startsWith('data:image/jpeg') &&
+    !logoCustomUrl.startsWith('data:image/webp');
 
-  const imageSrc = isCleanCustom ? logoCustomUrl : '/aso-tegal-52.png';
+  const imageSrc = isCleanCustom ? logoCustomUrl : '/aso-tegal-52-official.png';
 
   const presetClass =
     logoPreset === 'nexus'

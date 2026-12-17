@@ -81,6 +81,7 @@ export const App: React.FC = () => {
   const [showHostModal, setShowHostModal] = useState(false);
   const [showNameModal, setShowNameModal] = useState(false);
   const [isFirstNameSetup, setIsFirstNameSetup] = useState(false);
+  const [videoPreviewTrigger, setVideoPreviewTrigger] = useState(0);
 
   const [authBannerMsg, setAuthBannerMsg] = useState<string | null>(null);
   const [showStandaloneLink, setShowStandaloneLink] = useState<boolean>(() =>
@@ -130,8 +131,10 @@ export const App: React.FC = () => {
     if (session) {
       const isLegacyTitle = session.eventTitle === 'Grand Conference Energy Reveal';
       const isLegacyLabel = session.logoLabel === 'CONFERENCE 2026';
-      const hasOpaqueJpegLogo =
-        session.logoType === 'custom' && session.logoCustomUrl.startsWith('data:image/jpeg');
+      const hasLegacyOpaqueLogo =
+        session.logoType === 'custom' &&
+        (session.logoCustomUrl.startsWith('data:image/jpeg') ||
+          session.logoCustomUrl.startsWith('data:image/webp'));
       return {
         ...session,
         eventTitle: isLegacyTitle ? DEFAULT_SESSION_TEMPLATE.eventTitle : session.eventTitle,
@@ -139,8 +142,8 @@ export const App: React.FC = () => {
           ? DEFAULT_SESSION_TEMPLATE.eventSubtitle
           : session.eventSubtitle,
         logoLabel: isLegacyLabel ? DEFAULT_SESSION_TEMPLATE.logoLabel : session.logoLabel,
-        logoType: hasOpaqueJpegLogo ? 'preset' : session.logoType,
-        logoCustomUrl: hasOpaqueJpegLogo ? '' : session.logoCustomUrl,
+        logoType: hasLegacyOpaqueLogo ? 'preset' : session.logoType,
+        logoCustomUrl: hasLegacyOpaqueLogo ? '' : session.logoCustomUrl,
       };
     }
     const now = new Date().toISOString();
@@ -435,7 +438,7 @@ export const App: React.FC = () => {
           <div className="brand-cluster">
             <div className="brand-mark" aria-hidden="true">
               <img
-                src="/aso-tegal-52.png"
+                src="/aso-tegal-52-official.png"
                 alt=""
                 style={{ width: '28px', height: '28px', objectFit: 'contain' }}
               />
@@ -607,6 +610,7 @@ export const App: React.FC = () => {
             recentPulses={recentPulses}
             isAuthenticated={Boolean(user)}
             soundMuted={soundMuted}
+            externalVideoPreviewTrigger={videoPreviewTrigger}
             onRequestSignIn={handleSignIn}
             onOpenLeaderboard={() => switchTab('leaderboard')}
             onOpenHostControls={
@@ -639,6 +643,10 @@ export const App: React.FC = () => {
           user={user}
           session={effectiveSession}
           onClose={() => setShowHostModal(false)}
+          onPreviewFinaleVideo={() => {
+            switchTab('stage');
+            setVideoPreviewTrigger((n) => n + 1);
+          }}
         />
       ) : null}
     </div>
