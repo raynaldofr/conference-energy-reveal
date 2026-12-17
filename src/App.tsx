@@ -83,7 +83,18 @@ export const App: React.FC = () => {
   }, []);
 
   const effectiveSession: ConferenceSession = useMemo(() => {
-    if (session) return session;
+    if (session) {
+      const isLegacyTitle = session.eventTitle === 'Grand Conference Energy Reveal';
+      const isLegacyLabel = session.logoLabel === 'CONFERENCE 2026';
+      return {
+        ...session,
+        eventTitle: isLegacyTitle ? DEFAULT_SESSION_TEMPLATE.eventTitle : session.eventTitle,
+        eventSubtitle: isLegacyTitle
+          ? DEFAULT_SESSION_TEMPLATE.eventSubtitle
+          : session.eventSubtitle,
+        logoLabel: isLegacyLabel ? DEFAULT_SESSION_TEMPLATE.logoLabel : session.logoLabel,
+      };
+    }
     const now = new Date().toISOString();
     return {
       ...DEFAULT_SESSION_TEMPLATE,
@@ -340,12 +351,11 @@ export const App: React.FC = () => {
         <div className="topbar-inner">
           <div className="brand-cluster">
             <div className="brand-mark" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M13.5 2L5 14H12L10.5 22L19 10H12L13.5 2Z"
-                  fill="currentColor"
-                />
-              </svg>
+              <img
+                src="/aso-tegal-52.png"
+                alt=""
+                style={{ width: '28px', height: '28px', objectFit: 'contain' }}
+              />
             </div>
             <div className="brand-titles">
               <p className="brand-name">{effectiveSession.eventTitle}</p>
@@ -354,12 +364,12 @@ export const App: React.FC = () => {
                   className={`status-dot ${effectiveSession.status === 'paused' ? 'paused' : ''}`}
                 />
                 <span>
-                  Ronde #{effectiveSession.roundNumber} &bull;{' '}
+                  BRAND NEW DAY &bull; Ronde #{effectiveSession.roundNumber} &bull;{' '}
                   {effectiveSession.status === 'paused'
-                    ? 'Dijeda'
+                    ? 'Standby'
                     : effectiveSession.status === 'revealed'
-                      ? 'Logo Terbuka Penuh'
-                      : 'Sesi Aktif'}
+                      ? '100% Menyala'
+                      : 'Live'}
                 </span>
               </span>
             </div>
@@ -492,6 +502,7 @@ export const App: React.FC = () => {
             participantCount={participants.length}
             recentPulses={recentPulses}
             isAuthenticated={Boolean(user)}
+            soundMuted={soundMuted}
             onRequestSignIn={handleSignIn}
             onOpenLeaderboard={() => switchTab('leaderboard')}
             onOpenHostControls={user && isHost ? () => setShowHostModal(true) : undefined}

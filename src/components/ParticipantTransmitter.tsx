@@ -1,13 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import { ConferenceParticipant, ConferenceSession } from '../types/conference';
 import { computeInitials } from '../firebase/conferenceService';
+import { ConferenceEmblem } from './ConferenceEmblem';
 
 interface FloatingSpark {
   id: number;
   x: number;
   y: number;
   amount: number;
+}
+
+interface UpwardLaserBeam {
+  id: number;
+  offsetX: number;
+  hue: 'gold' | 'cyan' | 'crimson';
 }
 
 interface ParticipantTransmitterProps {
@@ -43,9 +50,12 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
   const [orgDraft, setOrgDraft] = useState(organization);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileSavedNotice, setProfileSavedNotice] = useState(false);
+
   const [sparks, setSparks] = useState<FloatingSpark[]>([]);
+  const [upwardBeams, setUpwardBeams] = useState<UpwardLaserBeam[]>([]);
   const [comboStreak, setComboStreak] = useState(0);
   const [isPressing, setIsPressing] = useState(false);
+  const [targetAbsorbing, setTargetAbsorbing] = useState(false);
 
   useEffect(() => {
     setNameDraft(realName);
@@ -59,7 +69,7 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
     if (comboStreak === 0) return;
     const timer = window.setTimeout(() => {
       setComboStreak(0);
-    }, 1800);
+    }, 1700);
     return () => window.clearTimeout(timer);
   }, [comboStreak]);
 
@@ -72,8 +82,23 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
 
   const myEnergy = (currentParticipant?.energySent || 0) + pendingEnergy;
   const myClicks = (currentParticipant?.clickCount || 0) + pendingEnergy;
-
   const isPaused = session.status === 'paused';
+
+  const overdriveTier = useMemo(() => {
+    if (comboStreak >= 25) {
+      return { label: 'BRAND NEW DAY MAX POWER!', level: 'tier-max' };
+    }
+    if (comboStreak >= 12) {
+      return { label: 'TEGAL 52 HYPER SURGE!', level: 'tier-crimson' };
+    }
+    if (comboStreak >= 5) {
+      return { label: 'SOLAR DAWN OVERDRIVE!', level: 'tier-gold' };
+    }
+    if (comboStreak >= 1) {
+      return { label: 'QUANTUM STREAM ACTIVE', level: 'tier-cyan' };
+    }
+    return { label: 'REACTOR READY', level: 'tier-idle' };
+  }, [comboStreak]);
 
   const handleCoreClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (isPaused) return;
@@ -81,21 +106,45 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
     const rect = e.currentTarget.getBoundingClientRect();
     const relX = e.clientX ? e.clientX - rect.left : rect.width / 2;
     const relY = e.clientY ? e.clientY - rect.top : rect.height / 2;
-    const sparkId = Date.now() + Math.random();
+    const effectId = Date.now() + Math.random();
 
     setIsPressing(true);
-    window.setTimeout(() => setIsPressing(false), 95);
+    window.setTimeout(() => setIsPressing(false), 85);
 
     if (user) {
-      setSparks((prev) => [...prev.slice(-14), { id: sparkId, x: relX, y: relY, amount: 1 }]);
+      const hues: Array<'gold' | 'cyan' | 'crimson'> = ['gold', 'cyan', 'crimson'];
+      const beamHue =
+        comboStreak >= 20
+          ? hues[Math.floor(Math.random() * 3)]
+          : comboStreak >= 10
+            ? 'crimson'
+            : comboStreak >= 4
+              ? 'gold'
+              : 'cyan';
+
+      const spreadOffset = (Math.random() - 0.5) * 64;
+
+      setSparks((prev) => [...prev.slice(-14), { id: effectId, x: relX, y: relY, amount: 1 }]);
+      setUpwardBeams((prev) => [
+        ...prev.slice(-10),
+        { id: effectId, offsetX: spreadOffset, hue: beamHue },
+      ]);
       setComboStreak((prev) => prev + 1);
+
+      // Flash the mini ASO Tegal 52 target shield when the upward beam hits it (~190ms flight)
       window.setTimeout(() => {
-        setSparks((prev) => prev.filter((s) => s.id !== sparkId));
-      }, 780);
+        setTargetAbsorbing(true);
+        window.setTimeout(() => setTargetAbsorbing(false), 140);
+      }, 160);
+
+      window.setTimeout(() => {
+        setSparks((prev) => prev.filter((s) => s.id !== effectId));
+        setUpwardBeams((prev) => prev.filter((b) => b.id !== effectId));
+      }, 650);
 
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         try {
-          navigator.vibrate(14);
+          navigator.vibrate(comboStreak >= 12 ? [18, 12, 18] : 16);
         } catch {
           // Ignore unsupported vibration
         }
@@ -124,133 +173,178 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
 
   return (
     <div className="transmitter-grid">
-      <section className="surface-card" aria-label="Pemancar Energi Peserta">
+      <section
+        className={`surface-card reactor-surface ${overdriveTier.level}`}
+        aria-label="Pemancar Power Peserta CAC Tegal"
+      >
+        <div className="bnd-kicker-tag">BRAND NEW DAY &bull; CAC TEGAL 52</div>
         <h1 className="hero-heading">{session.eventTitle}</h1>
         <p className="hero-subtitle">{session.eventSubtitle}</p>
 
-        <div className="stage-progress-box">
-          <div className="progress-meta">
-            <span className="progress-label">
-              Energi Logo Layar Utama (Ronde #{session.roundNumber})
-            </span>
-            <span className="progress-numbers">
-              {displayTotalEnergy.toLocaleString('id-ID')} / {target.toLocaleString('id-ID')} (
-              {progressPct.toFixed(1)}%)
-            </span>
+        {/* Live Mini Target Core: ASO Tegal 52 receiving upward beams from participant taps */}
+        <div className="mini-target-bay">
+          <div className={`mini-crest-pod ${targetAbsorbing ? 'absorbing-hit' : ''}`}>
+            <div className="mini-crest-hologram">
+              <ConferenceEmblem
+                logoType={session.logoType}
+                logoPreset={session.logoPreset}
+                logoCustomUrl={session.logoCustomUrl}
+                renderMode="hologram"
+              />
+            </div>
+            <div
+              className="mini-crest-materialized"
+              style={{ clipPath: `inset(${Math.max(0, 100 - progressPct).toFixed(1)}% 0% 0% 0%)` }}
+            >
+              <ConferenceEmblem
+                logoType={session.logoType}
+                logoPreset={session.logoPreset}
+                logoCustomUrl={session.logoCustomUrl}
+                renderMode="materialized"
+              />
+            </div>
           </div>
-          <div className="progress-track">
-            <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-          </div>
-          <div
-            style={{
-              marginTop: '0.5rem',
-              display: 'flex',
-              justifyContent: 'space-between',
-              fontSize: '0.77rem',
-              color: 'var(--text-muted)',
-            }}
-          >
-            <span>{participantCount.toLocaleString('id-ID')} peserta berpartisipasi</span>
-            <span>Reward: {session.rewardTitle}</span>
+
+          <div className="mini-target-telemetry">
+            <div className="progress-meta">
+              <span className="progress-label">
+                DAYA LOGO ASO TEGAL 52 (RONDE #{session.roundNumber})
+              </span>
+              <span className="progress-numbers">{progressPct.toFixed(1)}%</span>
+            </div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${progressPct}%` }} />
+            </div>
+            <div className="mini-target-subrow">
+              <span className="mono-num">
+                {displayTotalEnergy.toLocaleString('id-ID')} / {target.toLocaleString('id-ID')}{' '}
+                POWER
+              </span>
+              <span>{participantCount.toLocaleString('id-ID')} layar aktif</span>
+            </div>
           </div>
         </div>
 
+        {/* Kinetic Beam Conduit + Tactile Power Reactor Button */}
         <div className="core-arena">
-          <button
-            id="energy-core-tap-btn"
-            type="button"
-            className={`energy-core-btn ${isPressing ? 'pressing' : ''}`}
-            disabled={isPaused}
-            onClick={handleCoreClick}
-            aria-label="Tap untuk mengirim energi ke layar utama"
-          >
-            <svg width="38" height="38" viewBox="0 0 38 38" fill="none" aria-hidden="true">
-              <path
-                d="M21 4L8 21.5H18.5L17 34L30 16.5H19.5L21 4Z"
-                fill="currentColor"
+          {/* Upward Projectile Plasma Bolts shooting from button into the ASO Tegal 52 Target */}
+          <div className="upward-beam-conduit" aria-hidden="true">
+            {upwardBeams.map((beam) => (
+              <span
+                key={beam.id}
+                className={`upward-plasma-bolt bolt-${beam.hue}`}
+                style={{ left: `calc(50% + ${beam.offsetX}px)` }}
               />
-            </svg>
-            <span className="core-btn-title">
-              {isPaused
-                ? 'Sesi Dijeda'
-                : user
-                  ? 'KIRIM ENERGY'
-                  : 'MASUK & KIRIM'}
-            </span>
-            <span className="core-btn-hint">
-              {isPaused
-                ? 'Menunggu aba-aba MC / Panitia'
-                : user
-                  ? 'Tap berulang kali secepat mungkin!'
-                  : 'Login Nama Asli via Google'}
-            </span>
+            ))}
+          </div>
 
-            <div className="spark-layer" aria-hidden="true">
-              {sparks.map((s) => (
-                <span
-                  key={s.id}
-                  className="floating-spark"
-                  style={{ left: `${s.x}px`, top: `${s.y}px` }}
-                >
-                  +{s.amount}
-                </span>
-              ))}
-            </div>
-          </button>
+          <div className={`reactor-outer-turret ${overdriveTier.level}`}>
+            <div className="turret-spin-ring" aria-hidden="true" />
+            <button
+              id="energy-core-tap-btn"
+              type="button"
+              className={`energy-core-btn ${isPressing ? 'pressing' : ''} ${overdriveTier.level}`}
+              disabled={isPaused}
+              onClick={handleCoreClick}
+              aria-label="Tap untuk menembakkan power energi ke logo ASO Tegal 52"
+            >
+              <svg width="42" height="42" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+                <path
+                  d="M21.5 3L7.5 21.5H18.5L16.5 35L30.5 16.5H19.5L21.5 3Z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span className="core-btn-title">
+                {isPaused
+                  ? 'SESI DIJEDA'
+                  : user
+                    ? 'TEMBAK POWER!'
+                    : 'MASUK & KIRIM'}
+              </span>
+              <span className="core-btn-hint">
+                {isPaused
+                  ? 'Menunggu aba-aba MC'
+                  : user
+                    ? 'Tap cepat & bertubi-tubi!'
+                    : 'Login Nama Asli via Google'}
+              </span>
+
+              <div className="spark-layer" aria-hidden="true">
+                {sparks.map((s) => (
+                  <React.Fragment key={s.id}>
+                    <span
+                      className="tap-shockwave"
+                      style={{ left: `${s.x}px`, top: `${s.y}px` }}
+                    />
+                    <span
+                      className="floating-spark"
+                      style={{ left: `${s.x}px`, top: `${s.y}px` }}
+                    >
+                      +{s.amount} POWER
+                    </span>
+                  </React.Fragment>
+                ))}
+              </div>
+            </button>
+          </div>
 
           <div className="combo-readout" aria-live="polite">
             {!user ? (
               <span>
-                Masuk dengan akun Google agar nama asli Anda tercatat untuk klaim{' '}
+                Masuk dengan akun Google agar nama asli Anda tercatat untuk peraih{' '}
                 <strong>{session.rewardTitle}</strong>.
               </span>
-            ) : comboStreak >= 3 ? (
-              <span>
-                Rangkaian Klik Aktif:{' '}
-                <span className="combo-highlight">{comboStreak}x COMBO!</span> Terus kirim energi!
-              </span>
+            ) : comboStreak >= 2 ? (
+              <div className="overdrive-pill">
+                <span className="overdrive-count">{comboStreak}x SURGE</span>
+                <span className="overdrive-label">{overdriveTier.label}</span>
+              </div>
             ) : pendingEnergy > 0 ? (
-              <span>Menyalurkan pancaran energi ke layar panggung...</span>
+              <span style={{ color: 'var(--cyan-bright)' }}>
+                Menembakkan paket gelombang energi ke layar utama...
+              </span>
             ) : progressPct >= 100 ? (
-              <span style={{ color: 'var(--gold-bright)', fontWeight: 600 }}>
-                Logo telah menyala 100%! Klik tambahan tetap dihitung untuk klasemen reward!
+              <span style={{ color: 'var(--gold-bright)', fontWeight: 700 }}>
+                ASO Tegal 52 telah menyala penuh! Terus tap untuk memimpin klasemen reward!
               </span>
             ) : (
-              <span>Setiap tap mengirimkan +1 Energy langsung ke logo di layar utama.</span>
+              <span>Setiap tap menembakkan pancaran energi langsung masuk ke perisai ASO Tegal 52!</span>
             )}
           </div>
         </div>
       </section>
 
-      <aside className="surface-card" aria-label="Identitas Nama Asli dan Statistik Saya">
+      <aside className="surface-card" aria-label="Identitas Nama Asli dan Statistik Peserta">
         {!user ? (
           <div>
+            <div className="bnd-kicker-tag">VERIFIED ATTENDEE</div>
             <h2
               style={{
                 fontFamily: 'var(--font-display)',
-                fontSize: '1.22rem',
-                margin: '0 0 0.5rem',
+                fontSize: '1.18rem',
+                margin: '0.35rem 0 0.6rem',
+                letterSpacing: '0.02em',
               }}
             >
-              Registrasi Peserta (Nama Asli)
+              LOGIN NAMA ASLI PESERTA
             </h2>
             <p
               style={{
                 color: 'var(--text-secondary)',
                 fontSize: '0.9rem',
-                lineHeight: 1.55,
-                margin: '0 0 1.25rem',
+                lineHeight: 1.6,
+                margin: '0 0 1.35rem',
               }}
             >
-              Gunakan akun Google Anda untuk masuk dengan cepat. Nama asli Anda otomatis digunakan
-              pada papan peringkat pemenang <strong>{session.rewardTitle}</strong> dan dapat
-              disesuaikan kapan saja.
+              Masuk sekali klik dengan Google agar setiap pancaran energi Anda memunculkan nama asli
+              di layar panggung 4K dan dihitung untuk pemenang{' '}
+              <strong>{session.rewardTitle}</strong>.
             </p>
             <button
               id="participant-google-signin-btn"
               type="button"
               className="primary-btn"
-              style={{ width: '100%', padding: '0.78rem 1.1rem' }}
+              style={{ width: '100%', padding: '0.82rem 1.1rem' }}
               onClick={onRequestSignIn}
             >
               Masuk dengan Google
@@ -262,13 +356,13 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
               <div className="avatar-circle">{computeInitials(realName)}</div>
               <div className="identity-meta">
                 <h2>{realName}</h2>
-                <p>{organization || 'Peserta Terverifikasi'}</p>
+                <p>{organization || 'TEAM TEGAL 52 • Peserta Terverifikasi'}</p>
               </div>
             </div>
 
             <div className="personal-metrics">
               <div className="metric-tile">
-                <span className="metric-tile-label">Energy Saya</span>
+                <span className="metric-tile-label">Power Dikirim</span>
                 <span className="metric-tile-value gold">
                   {myEnergy.toLocaleString('id-ID')}
                 </span>
@@ -278,8 +372,8 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
                 <span className="metric-tile-value">{myClicks.toLocaleString('id-ID')}</span>
               </div>
               <div className="metric-tile">
-                <span className="metric-tile-label">Peringkat Saat Ini</span>
-                <span className="metric-tile-value">
+                <span className="metric-tile-label">Peringkat</span>
+                <span className="metric-tile-value cyan">
                   {currentRank ? `#${currentRank}` : '-'}
                 </span>
               </div>
@@ -288,7 +382,7 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
             <form onSubmit={handleProfileSubmit}>
               <div className="form-field">
                 <label htmlFor="real-name-input">
-                  Nama Lengkap Asli (untuk Pengumuman Pemenang Reward)
+                  Nama Lengkap Asli (Tampil di Layar &amp; Podium Reward)
                 </label>
                 <input
                   id="real-name-input"
@@ -304,7 +398,7 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
 
               <div className="form-field">
                 <label htmlFor="organization-input">
-                  Instansi / Divisi / Meja (Opsional)
+                  Area / Rayon / Meja (Opsional)
                 </label>
                 <input
                   id="organization-input"
@@ -313,7 +407,7 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
                   maxLength={60}
                   value={orgDraft}
                   onChange={(e) => setOrgDraft(e.target.value)}
-                  placeholder="Contoh: Divisi Digital / Meja VIP 3"
+                  placeholder="Contoh: ASO Tegal 52 / Meja VIP"
                 />
               </div>
 
@@ -324,7 +418,7 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
                   className="ghost-btn"
                   disabled={isSavingProfile || !nameDraft.trim()}
                 >
-                  {isSavingProfile ? 'Menyimpan...' : 'Simpan Identitas Peserta'}
+                  {isSavingProfile ? 'Menyimpan...' : 'Perbarui Identitas'}
                 </button>
                 {profileSavedNotice ? (
                   <span style={{ fontSize: '0.8rem', color: 'var(--emerald-live)' }}>

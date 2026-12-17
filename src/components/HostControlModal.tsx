@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ConferenceSession, LogoPreset, LogoType, SessionStatus } from '../types/conference';
 import {
+  DEFAULT_SESSION_TEMPLATE,
   SessionSettingsUpdate,
   resizeLogoImageToDataUrl,
   startNextConferenceRound,
@@ -12,7 +13,7 @@ interface HostControlModalProps {
   onClose: () => void;
 }
 
-const TARGET_PRESETS = [250, 500, 1000, 2500, 5000, 10000];
+const TARGET_PRESETS = [260, 520, 1000, 2600, 5200, 10000];
 
 export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onClose }) => {
   const [eventTitle, setEventTitle] = useState(session.eventTitle);
@@ -29,6 +30,17 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
   const [isResetting, setIsResetting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const applyOfficialCacTegalPreset = () => {
+    setEventTitle(DEFAULT_SESSION_TEMPLATE.eventTitle);
+    setEventSubtitle(DEFAULT_SESSION_TEMPLATE.eventSubtitle);
+    setRewardTitle(DEFAULT_SESSION_TEMPLATE.rewardTitle);
+    setTargetEnergy(DEFAULT_SESSION_TEMPLATE.targetEnergy);
+    setLogoType('preset');
+    setLogoPreset('crest');
+    setLogoCustomUrl('');
+    setLogoLabel(DEFAULT_SESSION_TEMPLATE.logoLabel);
+  };
 
   const handleLogoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -52,7 +64,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
         eventTitle,
         eventSubtitle,
         rewardTitle,
-        targetEnergy: Number(targetEnergy) || 500,
+        targetEnergy: Number(targetEnergy) || 520,
         status,
         logoType,
         logoPreset,
@@ -92,7 +104,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
     >
       <div className="modal-panel">
         <div className="modal-header">
-          <h2 id="host-modal-title">Pengaturan Panitia &amp; Logo Acara</h2>
+          <h2 id="host-modal-title">Kontrol Panitia — CAC Tegal 52</h2>
           <button
             id="close-host-modal-btn"
             type="button"
@@ -100,6 +112,33 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
             onClick={onClose}
           >
             Tutup
+          </button>
+        </div>
+
+        <div
+          style={{
+            marginBottom: '1.15rem',
+            padding: '0.75rem 0.95rem',
+            borderRadius: 'var(--radius-sm)',
+            background: 'rgba(0, 194, 255, 0.08)',
+            border: '1px solid rgba(0, 194, 255, 0.22)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>
+            Muat teks &amp; logo resmi <strong>BRAND NEW DAY — ASO Tegal 52</strong>:
+          </span>
+          <button
+            id="apply-cactegal-preset-btn"
+            type="button"
+            className="ghost-btn"
+            onClick={applyOfficialCacTegalPreset}
+          >
+            Isi Preset Resmi CAC Tegal 52
           </button>
         </div>
 
@@ -111,7 +150,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
 
         <form onSubmit={handleSave}>
           <div className="form-field">
-            <label htmlFor="host-event-title">Nama Acara / Sesi Gimmick</label>
+            <label htmlFor="host-event-title">Judul Utama Acara</label>
             <input
               id="host-event-title"
               type="text"
@@ -124,7 +163,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
           </div>
 
           <div className="form-field">
-            <label htmlFor="host-event-subtitle">Subjudul / Ajakan MC di Layar</label>
+            <label htmlFor="host-event-subtitle">Subjudul / Ajakan MC di Layar 4K</label>
             <input
               id="host-event-subtitle"
               type="text"
@@ -136,7 +175,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
           </div>
 
           <div className="form-field">
-            <label htmlFor="host-reward-title">Nama Reward untuk Pengirim Energy Terbanyak</label>
+            <label htmlFor="host-reward-title">Nama Reward Pengirim Power Terbanyak</label>
             <input
               id="host-reward-title"
               type="text"
@@ -150,7 +189,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
 
           <div className="form-field">
             <label htmlFor="host-target-energy">
-              Target Total Energy untuk 100% Buka Logo (50 – 1.000.000)
+              Target Total Power untuk 100% Reveal Logo ASO Tegal 52
             </label>
             <input
               id="host-target-energy"
@@ -169,28 +208,28 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
                   className={`preset-chip ${targetEnergy === val ? 'selected' : ''}`}
                   onClick={() => setTargetEnergy(val)}
                 >
-                  {val.toLocaleString('id-ID')} Energy
+                  {val.toLocaleString('id-ID')} Power
                 </button>
               ))}
             </div>
           </div>
 
           <div className="form-field">
-            <label htmlFor="host-status-select">Status Pengiriman Energy</label>
+            <label htmlFor="host-status-select">Status Sesi Panggung</label>
             <select
               id="host-status-select"
               className="select-input"
               value={status}
               onChange={(e) => setStatus(e.target.value as SessionStatus)}
             >
-              <option value="live">Aktif (Peserta Bisa Mengirim Energy)</option>
-              <option value="paused">Jeda Sementara (Tahan Klik Sebelum Aba-aba MC)</option>
-              <option value="revealed">Buka Logo Penuh 100% Sekarang</option>
+              <option value="live">LIVE — Peserta Bisa Menembakkan Power</option>
+              <option value="paused">JEDA — Tahan Klik Sebelum Aba-aba MC (Standby 4K)</option>
+              <option value="revealed">REVEALED — Tampilkan Logo ASO Tegal 52 Penuh 100%</option>
             </select>
           </div>
 
           <div className="form-field">
-            <label>Pilih Tampilan Logo yang Akan Ditampilkan</label>
+            <label>Aura &amp; Logo Utama Panggung</label>
             <div className="preset-chips" style={{ marginBottom: '0.75rem' }}>
               <button
                 type="button"
@@ -200,7 +239,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
                   setLogoPreset('crest');
                 }}
               >
-                Emblem Petir Energi
+                ASO Tegal 52 (Royal Solar)
               </button>
               <button
                 type="button"
@@ -210,7 +249,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
                   setLogoPreset('nexus');
                 }}
               >
-                Emblem Heksagon Nexus
+                ASO Tegal 52 (Quantum Cyan)
               </button>
               <button
                 type="button"
@@ -220,21 +259,21 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
                   setLogoPreset('horizon');
                 }}
               >
-                Emblem Horizon Summit
+                ASO Tegal 52 (Crimson Dawn)
               </button>
               <button
                 type="button"
                 className={`preset-chip ${logoType === 'custom' ? 'selected' : ''}`}
                 onClick={() => setLogoType('custom')}
               >
-                Logo Kustom (Unggah / URL)
+                Ganti Gambar Kustom Lain
               </button>
             </div>
 
             {logoType === 'custom' ? (
               <div
                 style={{
-                  background: 'hsl(216, 28%, 7.5%)',
+                  background: 'rgba(4, 13, 31, 0.72)',
                   border: '1px solid var(--hairline)',
                   borderRadius: 'var(--radius-sm)',
                   padding: '0.85rem',
@@ -242,7 +281,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
                 }}
               >
                 <label htmlFor="host-logo-upload" style={{ marginBottom: '0.4rem' }}>
-                  Unggah File Logo Acara (PNG / SVG / WebP / JPG transparan)
+                  Unggah File Logo Lain (PNG / SVG / WebP / JPG)
                 </label>
                 <input
                   id="host-logo-upload"
@@ -251,24 +290,19 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
                   onChange={handleLogoFileUpload}
                   style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '0.65rem' }}
                 />
-                <label htmlFor="host-logo-url">Atau Tempel URL Gambar HTTPS</label>
+                <label htmlFor="host-logo-url">Atau URL Gambar HTTPS</label>
                 <input
                   id="host-logo-url"
                   type="text"
                   className="text-input"
-                  placeholder="https://contoh.com/logo-acara.png"
+                  placeholder="https://contoh.com/logo.png"
                   value={logoCustomUrl.startsWith('data:') ? '' : logoCustomUrl}
                   onChange={(e) => setLogoCustomUrl(e.target.value)}
                 />
-                {logoCustomUrl ? (
-                  <div style={{ marginTop: '0.6rem', fontSize: '0.78rem', color: 'var(--emerald-live)' }}>
-                    Logo kustom siap ditampilkan di layar utama.
-                  </div>
-                ) : null}
               </div>
             ) : null}
 
-            <label htmlFor="host-logo-label">Teks Nama Brand / Konferensi di Bawah Logo</label>
+            <label htmlFor="host-logo-label">Motto / Label Bawah Emblem</label>
             <input
               id="host-logo-label"
               type="text"
@@ -276,7 +310,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
               maxLength={48}
               value={logoLabel}
               onChange={(e) => setLogoLabel(e.target.value)}
-              placeholder="Contoh: ANNUAL CONFERENCE 2026"
+              placeholder="TEAM TEGAL 52 • MAKE HISTORY"
             />
           </div>
 
@@ -290,7 +324,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
               className="primary-btn"
               disabled={isSaving}
             >
-              {isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+              {isSaving ? 'Menyimpan...' : 'Simpan & Terapkan ke Layar'}
             </button>
           </div>
         </form>
@@ -301,8 +335,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
               Mulai Ronde Baru (Saat Ini Ronde #{session.roundNumber})
             </strong>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Mengatur ulang progres energi layar &amp; papan skor ke 0 untuk gladi resik atau sesi
-              berikutnya.
+              Reset daya logo &amp; skor peserta ke 0% setelah selesai gladi resik.
             </span>
           </div>
 
@@ -331,7 +364,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({ session, onC
                 disabled={isResetting}
                 onClick={handleNextRound}
               >
-                {isResetting ? 'Memproses...' : 'Ya, Reset ke 0'}
+                {isResetting ? 'Memproses...' : 'Ya, Reset ke 0%'}
               </button>
             </div>
           )}

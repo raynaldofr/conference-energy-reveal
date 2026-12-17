@@ -31,16 +31,16 @@ export const DEFAULT_SESSION_TEMPLATE: Omit<
   'hostUid' | 'hostName' | 'createdAt' | 'updatedAt'
 > = {
   sessionId: MAIN_SESSION_ID,
-  eventTitle: 'Grand Conference Energy Reveal',
-  eventSubtitle: 'Kirimkan energi terbaik Anda untuk menyalakan logo utama di layar panggung!',
-  rewardTitle: 'Grand Reward — Top Energy Contributor',
-  targetEnergy: 500,
+  eventTitle: 'BRAND NEW DAY — CAC TEGAL',
+  eventSubtitle: 'Satukan energi seluruh peserta untuk menyalakan emblem kebanggaan ASO Tegal 52!',
+  rewardTitle: 'Special Reward — Top Power Contributor CAC Tegal',
+  targetEnergy: 520,
   roundNumber: 1,
   status: 'live',
   logoType: 'preset',
   logoPreset: 'crest',
   logoCustomUrl: '',
-  logoLabel: 'CONFERENCE 2026',
+  logoLabel: 'TEAM TEGAL 52 • MAKE HISTORY',
 };
 
 export function sanitizeRealName(rawName: string | null | undefined): string {

@@ -1,16 +1,16 @@
 {
-  "name": "Arena Energi Conference",
-  "short_name": "Energi Reveal",
-  "description": "Kirim energi ke layar panggung conference untuk membuka logo utama dan raih reward kontributor terbaik.",
+  "name": "BRAND NEW DAY — CAC Tegal 52",
+  "short_name": "CAC Tegal 52",
+  "description": "Kirimkan energi Anda ke layar utama 4K untuk menyalakan emblem ASO Tegal 52 dan raih reward kontributor terbaik.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0D1117",
-  "theme_color": "#0D1117",
+  "background_color": "#040D1F",
+  "theme_color": "#040D1F",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/aso-tegal-52.png",
+      "sizes": "512x512",
+      "type": "image/png"
     }
   ]
 }

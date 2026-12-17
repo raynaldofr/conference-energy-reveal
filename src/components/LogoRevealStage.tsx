@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { ConferenceSession, EnergyPulse } from '../types/conference';
 import { ConferenceEmblem } from './ConferenceEmblem';
+import { QuantumEnergyCanvas } from './QuantumEnergyCanvas';
+import { playStageBeamImpactTone } from '../utils/soundEffects';
 
 interface LogoRevealStageProps {
   session: ConferenceSession;
@@ -10,6 +12,7 @@ interface LogoRevealStageProps {
   participantCount: number;
   recentPulses: EnergyPulse[];
   isAuthenticated: boolean;
+  soundMuted: boolean;
   onRequestSignIn: () => void;
   onOpenLeaderboard: () => void;
   onOpenHostControls?: () => void;
@@ -22,14 +25,21 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   participantCount,
   recentPulses,
   isAuthenticated,
+  soundMuted,
   onRequestSignIn,
   onOpenLeaderboard,
   onOpenHostControls,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const coreVaultRef = useRef<HTMLDivElement | null>(null);
+
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showQrDock, setShowQrDock] = useState(true);
   const [qrSvg, setQrSvg] = useState<string>('');
   const [joinUrlDisplay, setJoinUrlDisplay] = useState<string>('');
+  const [coreRatio, setCoreRatio] = useState({ x: 0.42, y: 0.48 });
+  const [impactPulse, setImpactPulse] = useState(false);
+  const [manualBeamBurst, setManualBeamBurst] = useState(0);
 
   const target = Math.max(50, session.targetEnergy);
   const effectivePct =
@@ -38,14 +48,37 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
       : Math.min(100, Math.max(0, (totalEnergy / target) * 100));
   const isFullyRevealed = effectivePct >= 100;
 
-  // Progressive bottom-to-top reveal clip-path
+  // Progressive bottom-to-top materialization of ASO Tegal 52 crest
   const topInsetPct = Math.max(0, 100 - effectivePct);
   const revealClipPath = `inset(${topInsetPct.toFixed(1)}% 0% 0% 0%)`;
 
-  // SVG Ring circumference (r = 158)
-  const radius = 158;
+  // Precision SVG telemetry progress arc
+  const radius = 176;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (effectivePct / 100) * circumference;
+
+  // Measure exact logo center relative to stage container so 4K curved beams always slam dead-center into ASO Tegal 52
+  const measureCoreCenter = useCallback(() => {
+    const stageEl = stageRef.current;
+    const coreEl = coreVaultRef.current;
+    if (!stageEl || !coreEl) return;
+    const sRect = stageEl.getBoundingClientRect();
+    const cRect = coreEl.getBoundingClientRect();
+    if (sRect.width <= 0 || sRect.height <= 0) return;
+
+    const cx = (cRect.left + cRect.width * 0.5 - sRect.left) / sRect.width;
+    const cy = (cRect.top + cRect.height * 0.5 - sRect.top) / sRect.height;
+    setCoreRatio({
+      x: Math.min(0.85, Math.max(0.15, cx)),
+      y: Math.min(0.85, Math.max(0.2, cy)),
+    });
+  }, []);
+
+  useEffect(() => {
+    measureCoreCenter();
+    window.addEventListener('resize', measureCoreCenter);
+    return () => window.removeEventListener('resize', measureCoreCenter);
+  }, [measureCoreCenter, isFullscreen, showQrDock]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -63,7 +96,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
         type: 'svg',
         margin: 1,
         color: {
-          dark: '#0D1117',
+          dark: '#040D1F',
           light: '#FFFFFF',
         },
       },
@@ -78,10 +111,11 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   useEffect(() => {
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
+      window.setTimeout(measureCoreCenter, 80);
     };
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
+  }, [measureCoreCenter]);
 
   const toggleFullscreen = async () => {
     if (!stageRef.current) return;
@@ -92,231 +126,290 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
         await document.exitFullscreen();
       }
     } catch {
-      // Fullscreen may be restricted in embedded frames
+      // Ignored if blocked by iframe policy
     }
   };
+
+  const handleCoreImpact = useCallback(() => {
+    setImpactPulse(true);
+    playStageBeamImpactTone(soundMuted);
+    window.setTimeout(() => setImpactPulse(false), 230);
+  }, [soundMuted]);
 
   return (
     <section
       ref={stageRef}
       className={`stage-frame ${isFullscreen ? 'fullscreen-active' : ''}`}
-      aria-label="Layar Utama Panggung Conference"
+      aria-label="Layar Utama 4K Brand New Day CAC Tegal"
     >
-      <div className="stage-top-row">
-        <div>
-          <h1 className="stage-title">{session.eventTitle}</h1>
-          <p className="stage-subtitle">{session.eventSubtitle}</p>
-        </div>
+      {/* Full-bleed 4K 60fps Quantum Horizon & Multi-Screen Projectile Canvas */}
+      <QuantumEnergyCanvas
+        progressPct={effectivePct}
+        incomingPulses={recentPulses}
+        manualTriggerCount={manualBeamBurst}
+        onCoreImpact={handleCoreImpact}
+        targetCenterXRatio={coreRatio.x}
+        targetCenterYRatio={coreRatio.y}
+      />
 
-        <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
-          {!isAuthenticated ? (
-            <button
-              id="stage-signin-btn"
-              type="button"
-              className="primary-btn"
-              onClick={onRequestSignIn}
-            >
-              Masuk dengan Google untuk Sinkronisasi Live
-            </button>
-          ) : null}
-          {onOpenHostControls ? (
-            <button
-              id="stage-host-btn"
-              type="button"
-              className="ghost-btn"
-              onClick={onOpenHostControls}
-            >
-              Atur Logo &amp; Target
-            </button>
-          ) : null}
-          <button
-            id="stage-fullscreen-btn"
-            type="button"
-            className="ghost-btn"
-            onClick={toggleFullscreen}
-          >
-            {isFullscreen ? 'Keluar Layar Penuh' : 'Mode Proyektor Penuh'}
-          </button>
-        </div>
-      </div>
+      {/* Horizon V-Light Ribbons inspired by bottom of Brand New Day Key Visual */}
+      <div className="horizon-v-ribbons" aria-hidden="true" />
 
-      <div className="stage-centerpiece">
-        <div className="logo-vault">
-          <div className="logo-orbit-ring">
-            <svg
-              className="logo-progress-ring-svg"
-              viewBox="0 0 340 340"
-              aria-hidden="true"
-            >
-              <circle
-                cx="170"
-                cy="170"
-                r={radius}
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.08)"
-                strokeWidth="7"
-              />
-              <circle
-                cx="170"
-                cy="170"
-                r={radius}
-                fill="none"
-                stroke="#F2B636"
-                strokeWidth="7"
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={strokeDashoffset}
-                style={{
-                  transition: 'stroke-dashoffset 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-              />
-            </svg>
+      <div className="stage-content-layer">
+        <div className="stage-top-row">
+          <div className="stage-headline-block">
+            <div className="bnd-chrome-wordmark" aria-hidden="true">
+              BRAND NEW DAY
+            </div>
+            <h1 className="stage-title">{session.eventTitle}</h1>
+            <p className="stage-subtitle">{session.eventSubtitle}</p>
+          </div>
 
-            <div className="logo-layer-stack">
-              <div className="logo-silhouette-layer" aria-hidden="true">
-                <ConferenceEmblem
-                  logoType={session.logoType}
-                  logoPreset={session.logoPreset}
-                  logoCustomUrl={session.logoCustomUrl}
-                  logoLabel={session.logoLabel}
-                />
-              </div>
-
-              <div
-                className={`logo-revealed-layer ${isFullyRevealed ? 'fully-revealed' : ''}`}
-                style={{ clipPath: revealClipPath }}
+          <div className="stage-hud-controls">
+            {!isAuthenticated ? (
+              <button
+                id="stage-signin-btn"
+                type="button"
+                className="primary-btn"
+                onClick={onRequestSignIn}
               >
-                <ConferenceEmblem
-                  logoType={session.logoType}
-                  logoPreset={session.logoPreset}
-                  logoCustomUrl={session.logoCustomUrl}
-                  logoLabel={session.logoLabel}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="pulse-feed-rail" aria-live="polite">
-            {recentPulses.length === 0 ? (
-              <span style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                {isAuthenticated
-                  ? 'Menunggu kiriman energi pertama dari peserta di ruangan...'
-                  : 'Masuk untuk menampilkan pancaran energi real-time dari peserta.'}
-              </span>
-            ) : (
-              recentPulses.slice(0, 6).map((pulse) => (
-                <span key={pulse.pulseId} className="pulse-chip">
-                  <span>{pulse.senderName}</span>
-                  <strong>+{pulse.amount}</strong>
-                </span>
-              ))
-            )}
-          </div>
-        </div>
-
-        <aside className="stage-side-dock" aria-label="Pindai QR untuk bergabung">
-          <div
-            style={{
-              fontSize: '0.78rem',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              color: 'var(--gold-bright)',
-              textAlign: 'center',
-            }}
-          >
-            Scan untuk Kirim Energy
-          </div>
-          <div className="qr-frame">
-            {qrSvg ? (
-              <div
-                style={{ width: '100%', height: '100%' }}
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-              />
-            ) : (
-              <span style={{ color: '#0D1117', fontSize: '0.8rem' }}>Memuat QR...</span>
-            )}
-          </div>
-          <p className="qr-caption">
-            Buka kamera HP Anda, masuk dengan nama asli, dan tap untuk menyalakan logo acara!
-          </p>
-          {joinUrlDisplay ? (
-            <div
-              className="mono-num"
-              style={{
-                fontSize: '0.72rem',
-                color: 'var(--text-muted)',
-                textAlign: 'center',
-                wordBreak: 'break-all',
-              }}
-            >
-              {joinUrlDisplay}
-            </div>
-          ) : null}
-        </aside>
-      </div>
-
-      <div className="stage-bottom-bar">
-        <div className="stage-stats-row">
-          <div>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-              Progres Pembukaan Logo Utama (Ronde #{session.roundNumber})
-            </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.85rem', marginTop: '0.2rem' }}>
-              <span className="stage-pct">{effectivePct.toFixed(1)}%</span>
-              <span className="mono-num" style={{ fontSize: '1rem', color: 'var(--text-secondary)' }}>
-                {totalEnergy.toLocaleString('id-ID')} / {target.toLocaleString('id-ID')} Energy
-              </span>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap' }}>
-            <div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Peserta Aktif</div>
-              <div className="mono-num" style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-                {participantCount.toLocaleString('id-ID')}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Total Klik Masuk</div>
-              <div className="mono-num" style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-                {totalClicks.toLocaleString('id-ID')}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Reward Gimmick</div>
-              <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--gold-bright)' }}>
-                {session.rewardTitle}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="progress-track" style={{ height: '13px' }}>
-          <div className="progress-fill" style={{ width: `${effectivePct}%` }} />
-        </div>
-
-        {isFullyRevealed ? (
-          <div className="stage-reveal-banner">
-            <div>
-              <strong style={{ fontSize: '1rem', color: 'var(--gold-bright)', display: 'block' }}>
-                Logo Acara Berhasil Terbuka 100%!
-              </strong>
-              <span style={{ fontSize: '0.86rem', color: 'var(--text-primary)' }}>
-                Terima kasih atas seluruh energi peserta. Saatnya melihat peraih{' '}
-                <strong>{session.rewardTitle}</strong>!
-              </span>
-            </div>
+                Sinkronisasi Live
+              </button>
+            ) : null}
             <button
-              id="stage-view-winners-btn"
+              id="stage-test-beam-btn"
+              type="button"
+              className="ghost-btn hud-mini-btn"
+              onClick={() => setManualBeamBurst((c) => c + 1)}
+              title="Uji animasi pancaran energi masuk ke logo"
+            >
+              Simulasi Pancaran
+            </button>
+            <button
+              id="stage-toggle-qr-btn"
+              type="button"
+              className="ghost-btn hud-mini-btn"
+              onClick={() => setShowQrDock((v) => !v)}
+            >
+              {showQrDock ? 'Sembunyikan QR' : 'Tampilkan QR'}
+            </button>
+            {onOpenHostControls ? (
+              <button
+                id="stage-host-btn"
+                type="button"
+                className="ghost-btn hud-mini-btn"
+                onClick={onOpenHostControls}
+              >
+                Atur Target &amp; Logo
+              </button>
+            ) : null}
+            <button
+              id="stage-fullscreen-btn"
               type="button"
               className="primary-btn"
-              onClick={onOpenLeaderboard}
+              onClick={toggleFullscreen}
             >
-              Tampilkan Podium Pemenang Reward
+              {isFullscreen ? 'Keluar 4K Penuh' : 'Layar Penuh 4K'}
             </button>
           </div>
-        ) : null}
+        </div>
+
+        <div className={`stage-centerpiece ${!showQrDock ? 'qr-hidden' : ''}`}>
+          <div className="logo-vault">
+            <div
+              ref={coreVaultRef}
+              className={`logo-orbit-ring ${impactPulse ? 'impact-surge' : ''} ${
+                isFullyRevealed ? 'core-complete' : ''
+              }`}
+            >
+              {/* Outer Counter-Rotating Futuristic HUD Telemetry Ring */}
+              <div className="telemetry-halo outer-halo" aria-hidden="true" />
+              <div className="telemetry-halo inner-halo" aria-hidden="true" />
+
+              <svg
+                className="logo-progress-ring-svg"
+                viewBox="0 0 380 380"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="bndRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#00C2FF" />
+                    <stop offset="50%" stopColor="#FFB800" />
+                    <stop offset="100%" stopColor="#FF2E54" />
+                  </linearGradient>
+                </defs>
+                <circle
+                  cx="190"
+                  cy="190"
+                  r={radius}
+                  fill="none"
+                  stroke="rgba(148, 210, 255, 0.14)"
+                  strokeWidth="6"
+                />
+                <circle
+                  cx="190"
+                  cy="190"
+                  r={radius}
+                  fill="none"
+                  stroke="url(#bndRingGrad)"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={strokeDashoffset}
+                  style={{
+                    transition: 'stroke-dashoffset 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                />
+              </svg>
+
+              <div className="logo-layer-stack">
+                {/* Layer 1: Pre-Reveal Futuristic Quantum Hologram Blueprint of ASO Tegal 52 */}
+                <div className="logo-silhouette-layer" aria-hidden="true">
+                  <ConferenceEmblem
+                    logoType={session.logoType}
+                    logoPreset={session.logoPreset}
+                    logoCustomUrl={session.logoCustomUrl}
+                    logoLabel={session.logoLabel}
+                    renderMode="hologram"
+                  />
+                </div>
+
+                {/* Layer 2: Progressive Full-Color Materialization as Energy Enters */}
+                <div
+                  className={`logo-revealed-layer ${isFullyRevealed ? 'fully-revealed' : ''}`}
+                  style={{ clipPath: revealClipPath }}
+                >
+                  <ConferenceEmblem
+                    logoType={session.logoType}
+                    logoPreset={session.logoPreset}
+                    logoCustomUrl={session.logoCustomUrl}
+                    logoLabel={session.logoLabel}
+                    renderMode="materialized"
+                  />
+                </div>
+
+                {/* Rising Laser Plasma Wavefront Line while charging (1%..99.5%) */}
+                {effectivePct > 0.5 && effectivePct < 99.8 ? (
+                  <div
+                    className="plasma-wavefront-line"
+                    style={{ bottom: `${effectivePct}%` }}
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </div>
+            </div>
+
+            <div className="logo-caption-plate">
+              <span className="logo-wordmark">
+                {session.logoLabel || 'TEAM TEGAL 52 • MAKE HISTORY'}
+              </span>
+            </div>
+
+            <div className="pulse-feed-rail" aria-live="polite">
+              {recentPulses.length === 0 ? (
+                <span className="awaiting-stream-text">
+                  {isAuthenticated
+                    ? 'Inti Quantum ASO Tegal 52 siap menerima pancaran energi dari layar seluruh peserta...'
+                    : 'Masuk dengan Google untuk menyambungkan aliran energi live di layar panggung.'}
+                </span>
+              ) : (
+                recentPulses.slice(0, 6).map((pulse) => (
+                  <span key={pulse.pulseId} className="pulse-chip">
+                    <span className="pulse-bolt" aria-hidden="true">
+                      ⚡
+                    </span>
+                    <span>{pulse.senderName}</span>
+                    <strong>+{pulse.amount}</strong>
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+
+          {showQrDock ? (
+            <aside className="stage-side-dock" aria-label="Pindai QR untuk kirim energi">
+              <div className="dock-kicker">SCAN &amp; KIRIM POWER</div>
+              <div className="qr-frame">
+                {qrSvg ? (
+                  <div
+                    style={{ width: '100%', height: '100%' }}
+                    dangerouslySetInnerHTML={{ __html: qrSvg }}
+                  />
+                ) : (
+                  <span style={{ color: '#040D1F', fontSize: '0.8rem' }}>Memuat QR...</span>
+                )}
+              </div>
+              <p className="qr-caption">
+                Arahkan kamera HP, login nama asli, dan tembakkan energi Anda ke dalam emblem{' '}
+                <strong>ASO Tegal 52</strong>!
+              </p>
+              {joinUrlDisplay ? (
+                <div className="qr-domain-tag mono-num">{joinUrlDisplay}</div>
+              ) : null}
+            </aside>
+          ) : null}
+        </div>
+
+        <div className="stage-bottom-bar">
+          <div className="stage-stats-row">
+            <div>
+              <div className="telemetry-label">
+                QUANTUM ENERGY CONVERGENCE &bull; RONDE #{session.roundNumber}
+              </div>
+              <div className="stage-energy-readout">
+                <span className="stage-pct">{effectivePct.toFixed(1)}%</span>
+                <span className="mono-num stage-fraction">
+                  {totalEnergy.toLocaleString('id-ID')} / {target.toLocaleString('id-ID')} POWER
+                </span>
+              </div>
+            </div>
+
+            <div className="stage-telemetry-metrics">
+              <div className="telemetry-stat">
+                <span className="telemetry-stat-label">Layar Peserta</span>
+                <span className="mono-num telemetry-stat-val">
+                  {participantCount.toLocaleString('id-ID')}
+                </span>
+              </div>
+              <div className="telemetry-stat">
+                <span className="telemetry-stat-label">Total Klik Masuk</span>
+                <span className="mono-num telemetry-stat-val">
+                  {totalClicks.toLocaleString('id-ID')}
+                </span>
+              </div>
+              <div className="telemetry-stat">
+                <span className="telemetry-stat-label">Reward Gimmick</span>
+                <span className="telemetry-reward-val">{session.rewardTitle}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="progress-track stage-track">
+            <div className="progress-fill" style={{ width: `${effectivePct}%` }} />
+          </div>
+
+          {isFullyRevealed ? (
+            <div className="stage-reveal-banner">
+              <div>
+                <strong className="reveal-headline">
+                  BRAND NEW DAY IGNITED — ASO TEGAL 52 MENYALA 100%!
+                </strong>
+                <span className="reveal-subcopy">
+                  Seluruh energi peserta telah menyatu! Saatnya mengumumkan peraih{' '}
+                  <strong>{session.rewardTitle}</strong>.
+                </span>
+              </div>
+              <button
+                id="stage-view-winners-btn"
+                type="button"
+                className="primary-btn"
+                onClick={onOpenLeaderboard}
+              >
+                Buka Podium Pemenang Reward
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
     </section>
   );
