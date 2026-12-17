@@ -14,6 +14,7 @@ export interface DualFinaleVideoPrefs {
   finaleUrl: string;
   loopUrl: string;
   fitMode: VideoFitMode;
+  muteLoopVideo: boolean;
 }
 
 const DB_NAME = 'conf_cactegal_finale_video_db';
@@ -123,11 +124,11 @@ export async function clearLocalVideoForSlot(slot: VideoSlot): Promise<void> {
 
 export function readDualVideoPrefs(): DualFinaleVideoPrefs {
   if (typeof window === 'undefined') {
-    return { finaleUrl: '', loopUrl: '', fitMode: 'contain' };
+    return { finaleUrl: '', loopUrl: '', fitMode: 'contain', muteLoopVideo: true };
   }
   try {
     const raw = window.localStorage.getItem(URL_PREFS_STORAGE_KEY);
-    if (!raw) return { finaleUrl: '', loopUrl: '', fitMode: 'contain' };
+    if (!raw) return { finaleUrl: '', loopUrl: '', fitMode: 'contain', muteLoopVideo: true };
     const parsed = JSON.parse(raw) as Partial<DualFinaleVideoPrefs> & { videoUrl?: string };
     const finaleUrl =
       typeof parsed.finaleUrl === 'string'
@@ -140,9 +141,10 @@ export function readDualVideoPrefs(): DualFinaleVideoPrefs {
       finaleUrl,
       loopUrl,
       fitMode: parsed.fitMode === 'cover' ? 'cover' : 'contain',
+      muteLoopVideo: typeof parsed.muteLoopVideo === 'boolean' ? parsed.muteLoopVideo : true,
     };
   } catch {
-    return { finaleUrl: '', loopUrl: '', fitMode: 'contain' };
+    return { finaleUrl: '', loopUrl: '', fitMode: 'contain', muteLoopVideo: true };
   }
 }
 
@@ -154,6 +156,7 @@ export function saveDualVideoPrefs(cfg: DualFinaleVideoPrefs): void {
       finaleUrl: cfg.finaleUrl.trim(),
       loopUrl: cfg.loopUrl.trim(),
       fitMode: cfg.fitMode === 'cover' ? 'cover' : 'contain',
+      muteLoopVideo: cfg.muteLoopVideo,
     })
   );
   notifyVideoChanged();

@@ -7,6 +7,7 @@ interface FinaleVideoOverlayProps {
   initialPhase?: 'finale' | 'loop';
   fitMode: VideoFitMode;
   soundMuted: boolean;
+  muteLoopVideo?: boolean;
   isFullscreen: boolean;
   onExitFullscreen?: () => void;
   onCloseVideo: () => void;
@@ -17,8 +18,7 @@ interface FinaleVideoOverlayProps {
  * Broadcast-clean 4K Dual-Stage Video Player:
  * 1. Phase 'finale': Plays the Admin's main 100% Finale Video once.
  * 2. Phase 'loop': Automatically transitions into the Admin's Looping End Video
- *    on continuous repeat until the committee closes it.
- *    (If no main Finale Video is set, plays the Looping End Video directly.)
+ *    on continuous repeat (muted by default so stage audio stays clean) until closed.
  */
 export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
   finaleSrc,
@@ -26,6 +26,7 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
   initialPhase = 'finale',
   fitMode,
   soundMuted,
+  muteLoopVideo = true,
   isFullscreen,
   onExitFullscreen,
   onCloseVideo,
@@ -53,6 +54,7 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
 
   const activeSrc = phase === 'loop' && loopSrc ? loopSrc : finaleSrc || loopSrc;
   const isLoopingActive = phase === 'loop' && Boolean(loopSrc);
+  const effectiveMuted = soundMuted || (isLoopingActive && muteLoopVideo);
   const youtubeId = extractYouTubeVideoId(activeSrc);
 
   const scheduleHideHud = useCallback(() => {
@@ -77,23 +79,23 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
     if (!vid || !activeSrc) return;
     setHasEnded(false);
     vid.currentTime = 0;
-    vid.muted = soundMuted;
+    vid.muted = effectiveMuted;
+    setNeedsSoundUnmutePrompt(false);
 
     try {
       await vid.play();
-      setNeedsSoundUnmutePrompt(false);
     } catch {
       try {
         vid.muted = true;
         await vid.play();
-        if (!soundMuted) {
+        if (!effectiveMuted) {
           setNeedsSoundUnmutePrompt(true);
         }
       } catch {
         // Ignore if user interaction required
       }
     }
-  }, [activeSrc, soundMuted]);
+  }, [activeSrc, effectiveMuted]);
 
   useEffect(() => {
     if (youtubeId) return;
@@ -102,9 +104,9 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
 
   useEffect(() => {
     if (videoRef.current && !needsSoundUnmutePrompt) {
-      videoRef.current.muted = soundMuted;
+      videoRef.current.muted = effectiveMuted;
     }
-  }, [soundMuted, needsSoundUnmutePrompt]);
+  }, [effectiveMuted, needsSoundUnmutePrompt]);
 
   const handleManualUnmute = () => {
     const vid = videoRef.current;
@@ -138,8 +140,8 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
           key={`${phase}_${youtubeId}`}
           className="finale-youtube-frame"
           src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1&controls=0&playsinline=1${
-            isLoopingActive ? `&loop=1&playlist=${youtubeId}` : ''
-          }`}
+            effectiveMuted ? '&mute=1' : ''
+          }${isLoopingActive ? `&loop=1&playlist=${youtubeId}` : ''}`}
           title="Finale Video"
           allow="autoplay; fullscreen; encrypted-media"
           allowFullScreen
@@ -152,6 +154,7 @@ export const FinaleVideoOverlay: React.FC<FinaleVideoOverlayProps> = ({
           className={`finale-native-video ${fitMode === 'cover' ? 'fit-cover' : 'fit-contain'}`}
           playsInline
           preload="auto"
+          muted={effectiveMuted}
           loop={isLoopingActive}
           onEnded={handleNativeEnded}
         />

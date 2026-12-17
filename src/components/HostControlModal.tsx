@@ -74,6 +74,9 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
   const [fitMode, setFitMode] = useState<VideoFitMode>(
     () => readDualVideoPrefs().fitMode
   );
+  const [muteLoopVideo, setMuteLoopVideo] = useState<boolean>(
+    () => readDualVideoPrefs().muteLoopVideo
+  );
   const [uploadingSlot, setUploadingSlot] = useState<VideoSlot | null>(null);
   const [isBoosting, setIsBoosting] = useState(false);
   const [boostNotice, setBoostNotice] = useState<string | null>(null);
@@ -183,6 +186,17 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
       finaleUrl: finaleUrlInput,
       loopUrl: loopUrlInput,
       fitMode: nextFit,
+      muteLoopVideo,
+    });
+  };
+
+  const handleMuteLoopToggle = (nextMute: boolean) => {
+    setMuteLoopVideo(nextMute);
+    saveDualVideoPrefs({
+      finaleUrl: finaleUrlInput,
+      loopUrl: loopUrlInput,
+      fitMode,
+      muteLoopVideo: nextMute,
     });
   };
 
@@ -262,6 +276,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
         finaleUrl: finaleUrlInput,
         loopUrl: loopUrlInput,
         fitMode,
+        muteLoopVideo,
       });
 
       const payload: SessionSettingsUpdate = {
@@ -405,7 +420,12 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
                   className="ghost-btn"
                   style={{ padding: '0.3rem 0.72rem', fontSize: '0.74rem' }}
                   onClick={() => {
-                    saveDualVideoPrefs({ finaleUrl: finaleUrlInput, loopUrl: loopUrlInput, fitMode });
+                    saveDualVideoPrefs({
+                      finaleUrl: finaleUrlInput,
+                      loopUrl: loopUrlInput,
+                      fitMode,
+                      muteLoopVideo,
+                    });
                     onClose();
                     onPreviewFinaleVideo('finale');
                   }}
@@ -505,7 +525,12 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
                   className="ghost-btn"
                   style={{ padding: '0.3rem 0.72rem', fontSize: '0.74rem' }}
                   onClick={() => {
-                    saveDualVideoPrefs({ finaleUrl: finaleUrlInput, loopUrl: loopUrlInput, fitMode });
+                    saveDualVideoPrefs({
+                      finaleUrl: finaleUrlInput,
+                      loopUrl: loopUrlInput,
+                      fitMode,
+                      muteLoopVideo,
+                    });
                     onClose();
                     onPreviewFinaleVideo('loop');
                   }}
@@ -582,6 +607,29 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
               value={loopUrlInput}
               onChange={(e) => setLoopUrlInput(e.target.value)}
             />
+
+            <label
+              htmlFor="mute-loop-video-checkbox"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.55rem',
+                fontSize: '0.79rem',
+                color: muteLoopVideo ? 'var(--emerald-live)' : 'var(--text-secondary)',
+                fontWeight: 600,
+                cursor: 'pointer',
+                paddingTop: '0.15rem',
+              }}
+            >
+              <input
+                id="mute-loop-video-checkbox"
+                type="checkbox"
+                checked={muteLoopVideo}
+                onChange={(e) => handleMuteLoopToggle(e.target.checked)}
+                style={{ width: '16px', height: '16px', accentColor: 'var(--emerald-live)' }}
+              />
+              <span>🔇 Bisukan suara Video Looping (hening, tanpa suara)</span>
+            </label>
           </div>
 
           <div>

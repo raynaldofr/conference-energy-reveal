@@ -58,6 +58,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   const [loopVideoSrc, setLoopVideoSrc] = useState<string>('');
   const [loopVideoLabel, setLoopVideoLabel] = useState<string>('');
   const [finaleFit, setFinaleFit] = useState<VideoFitMode>('contain');
+  const [muteLoopVideo, setMuteLoopVideo] = useState<boolean>(true);
   const [isPlayingFinaleVideo, setIsPlayingFinaleVideo] = useState(false);
   const [videoInitialPhase, setVideoInitialPhase] = useState<'finale' | 'loop'>('finale');
 
@@ -91,6 +92,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   const reloadConfiguredVideos = useCallback(async () => {
     const prefs = readDualVideoPrefs();
     setFinaleFit(prefs.fitMode);
+    setMuteLoopVideo(prefs.muteLoopVideo);
 
     const [localFinale, localLoop] = await Promise.all([
       getLocalVideoForSlot('finale').catch(() => null),
@@ -464,6 +466,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
             initialPhase={videoInitialPhase}
             fitMode={finaleFit}
             soundMuted={soundMuted}
+            muteLoopVideo={muteLoopVideo}
             isFullscreen={isFullscreen}
             onExitFullscreen={exitFullscreen}
             onCloseVideo={() => setIsPlayingFinaleVideo(false)}
