@@ -291,7 +291,69 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
           </div>
         </div>
 
-        {/* CENTERPIECE: SHARE ENERGY REACTOR CORE */}
+        {/* INTERACTIVE CUSTOMIZER DOCK: WARNA ENERGY & EMOT SEMANGAT (ATAS) */}
+        <div className="customizer-dock" style={{ marginTop: '0.6rem' }}>
+          <div className="customizer-group">
+            <span className="customizer-label">PILIH WARNA SINAR ENERGY</span>
+            <div className="color-orb-row" role="radiogroup" aria-label="Pilih Warna Sinar Energy">
+              {ENERGY_COLOR_OPTIONS.map((opt) => {
+                const isSelected = opt.id === selectedColorId;
+                return (
+                  <button
+                    key={opt.id}
+                    id={`color-orb-${opt.id}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    className={`color-orb-btn ${isSelected ? 'selected' : ''}`}
+                    onClick={() => onSelectColor(opt.id)}
+                  >
+                    <span
+                      className="color-orb-dot"
+                      style={{
+                        background: `radial-gradient(circle at 32% 30%, #ffffff, ${opt.primaryHex} 55%, ${opt.secondaryHex})`,
+                        boxShadow: isSelected ? `0 0 16px ${opt.primaryHex}` : 'none',
+                      }}
+                    />
+                    <span className="color-orb-name">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="customizer-group" style={{ marginTop: '0.65rem' }}>
+            <span className="customizer-label">PILIH EMOT PANCARAN LAYAR 4K</span>
+            <div className="emote-selector-row" role="radiogroup" aria-label="Pilih Emot Energy">
+              {ENERGY_EMOTE_OPTIONS.map((em, idx) => {
+                const isSelected = em === selectedEmote;
+                return (
+                  <button
+                    key={em}
+                    id={`emote-btn-${idx}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    className={`emote-pill-btn ${isSelected ? 'selected' : ''}`}
+                    style={
+                      isSelected
+                        ? {
+                            borderColor: activeColor.primaryHex,
+                            boxShadow: `0 0 16px ${activeColor.glowRgba}`,
+                          }
+                        : undefined
+                    }
+                    onClick={() => onSelectEmote(em)}
+                  >
+                    {em}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* CENTERPIECE: SHARE ENERGY REACTOR CORE (BAWAH — DEKAT JEMPOL) */}
         <div className="core-arena attendee-core-arena">
           <div className="upward-beam-conduit" aria-hidden="true">
             {upwardBolts.map((bolt) => (
@@ -418,68 +480,6 @@ export const ParticipantTransmitter: React.FC<ParticipantTransmitterProps> = ({
                 &amp; emot <strong>{selectedEmote}</strong> Anda akan terbang langsung ke Layar 4K!
               </span>
             )}
-          </div>
-        </div>
-
-        {/* INTERACTIVE CUSTOMIZER DOCK: WARNA ENERGY & EMOT SEMANGAT */}
-        <div className="customizer-dock">
-          <div className="customizer-group">
-            <span className="customizer-label">PILIH WARNA SINAR ENERGY</span>
-            <div className="color-orb-row" role="radiogroup" aria-label="Pilih Warna Sinar Energy">
-              {ENERGY_COLOR_OPTIONS.map((opt) => {
-                const isSelected = opt.id === selectedColorId;
-                return (
-                  <button
-                    key={opt.id}
-                    id={`color-orb-${opt.id}`}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    className={`color-orb-btn ${isSelected ? 'selected' : ''}`}
-                    onClick={() => onSelectColor(opt.id)}
-                  >
-                    <span
-                      className="color-orb-dot"
-                      style={{
-                        background: `radial-gradient(circle at 32% 30%, #ffffff, ${opt.primaryHex} 55%, ${opt.secondaryHex})`,
-                        boxShadow: isSelected ? `0 0 16px ${opt.primaryHex}` : 'none',
-                      }}
-                    />
-                    <span className="color-orb-name">{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="customizer-group" style={{ marginTop: '0.95rem' }}>
-            <span className="customizer-label">PILIH EMOT PANCARAN LAYAR 4K</span>
-            <div className="emote-selector-row" role="radiogroup" aria-label="Pilih Emot Energy">
-              {ENERGY_EMOTE_OPTIONS.map((em, idx) => {
-                const isSelected = em === selectedEmote;
-                return (
-                  <button
-                    key={em}
-                    id={`emote-btn-${idx}`}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    className={`emote-pill-btn ${isSelected ? 'selected' : ''}`}
-                    style={
-                      isSelected
-                        ? {
-                            borderColor: activeColor.primaryHex,
-                            boxShadow: `0 0 16px ${activeColor.glowRgba}`,
-                          }
-                        : undefined
-                    }
-                    onClick={() => onSelectEmote(em)}
-                  >
-                    {em}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </div>
       </section>
