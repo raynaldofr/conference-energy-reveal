@@ -164,6 +164,9 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     roundNumberRef.current = effectiveSession.roundNumber;
+    pendingClicksRef.current = 0;
+    tapStreakRef.current = 0;
+    setPendingEnergy(0);
   }, [effectiveSession.roundNumber]);
 
   // Gate all Firestore subscriptions strictly inside onAuthStateChanged

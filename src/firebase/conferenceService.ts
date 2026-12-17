@@ -685,6 +685,30 @@ export async function startNextConferenceRound(currentRound: number): Promise<nu
   }
 }
 
+export async function resetFullConferenceSession(currentRound: number): Promise<number> {
+  if (!db) return currentRound;
+  const sessionRef = doc(db, 'confSessions', MAIN_SESSION_ID);
+  const nextRound = Math.min(9999, Math.max(1, currentRound + 1));
+  try {
+    await updateDoc(sessionRef, {
+      eventTitle: DEFAULT_SESSION_TEMPLATE.eventTitle,
+      eventSubtitle: DEFAULT_SESSION_TEMPLATE.eventSubtitle,
+      rewardTitle: DEFAULT_SESSION_TEMPLATE.rewardTitle,
+      targetEnergy: DEFAULT_SESSION_TEMPLATE.targetEnergy,
+      roundNumber: nextRound,
+      status: 'live',
+      logoType: DEFAULT_SESSION_TEMPLATE.logoType,
+      logoPreset: DEFAULT_SESSION_TEMPLATE.logoPreset,
+      logoCustomUrl: DEFAULT_SESSION_TEMPLATE.logoCustomUrl,
+      logoLabel: DEFAULT_SESSION_TEMPLATE.logoLabel,
+      updatedAt: new Date().toISOString(),
+    });
+    return nextRound;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `confSessions/${MAIN_SESSION_ID}`);
+  }
+}
+
 export async function resizeLogoImageToDataUrl(file: File): Promise<string> {
   if (file.type === 'image/svg+xml' && file.size <= 20 * 1024) {
     const rawSvg = await file.text();

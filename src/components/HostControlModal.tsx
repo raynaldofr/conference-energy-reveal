@@ -14,6 +14,7 @@ import {
   addCommitteeMemberEmail,
   isPrimaryOrganizerAdmin,
   removeCommitteeMemberEmail,
+  resetFullConferenceSession,
   resizeLogoImageToDataUrl,
   startNextConferenceRound,
   subscribeToCommitteeRoster,
@@ -98,7 +99,7 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
 
   const [isSaving, setIsSaving] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmReset, setConfirmReset] = useState<'none' | 'round' | 'full'>('none');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isPrimaryAdmin = isPrimaryOrganizerAdmin(user);
@@ -319,6 +320,29 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memulai ronde baru.');
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
+  const handleFullSessionReset = async () => {
+    setIsResetting(true);
+    setErrorMsg(null);
+    try {
+      await Promise.all([
+        clearLocalVideoForSlot('finale').catch(() => {}),
+        clearLocalVideoForSlot('loop').catch(() => {}),
+      ]);
+      saveDualVideoPrefs({
+        finaleUrl: '',
+        loopUrl: '',
+        fitMode: 'contain',
+        muteLoopVideo: true,
+      });
+      await resetFullConferenceSession(session.roundNumber);
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mereset semua sesi.');
     } finally {
       setIsResetting(false);
     }
@@ -962,45 +986,100 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
           </div>
         </form>
 
-        <div className="danger-zone">
-          <div>
-            <strong style={{ fontSize: '0.88rem', display: 'block' }}>
-              Mulai Ronde Baru (Saat Ini Ronde #{session.roundNumber})
-            </strong>
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Reset daya logo &amp; skor seluruh peserta ke 0% setelah selesai gladi resik.
-            </span>
-          </div>
+        <div className="danger-zone" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.85rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+            <div>
+              <strong style={{ fontSize: '0.88rem', display: 'block' }}>
+                Reset Peserta &amp; Energi ke 0% (Ronde #{session.roundNumber})
+              </strong>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                Hapus seluruh input energi, klik &amp; statistik peserta ke 0% (pengaturan acara &amp; video tetap tersimpan).
+              </span>
+            </div>
 
-          {!confirmReset ? (
-            <button
-              id="prepare-new-round-btn"
-              type="button"
-              className="ghost-btn"
-              onClick={() => setConfirmReset(true)}
-            >
-              Mulai Ronde #{session.roundNumber + 1}
-            </button>
-          ) : (
-            <div style={{ display: 'flex', gap: '0.45rem' }}>
+            {confirmReset !== 'round' ? (
               <button
+                id="prepare-new-round-btn"
                 type="button"
                 className="ghost-btn"
-                onClick={() => setConfirmReset(false)}
+                onClick={() => setConfirmReset('round')}
               >
-                Batal
+                Reset Peserta ke 0%
               </button>
-              <button
-                id="confirm-new-round-btn"
-                type="button"
-                className="primary-btn"
-                disabled={isResetting}
-                onClick={handleNextRound}
-              >
-                {isResetting ? 'Memproses...' : 'Ya, Reset ke 0%'}
-              </button>
+            ) : (
+              <div style={{ display: 'flex', gap: '0.45rem' }}>
+                <button
+                  type="button"
+                  className="ghost-btn"
+                  onClick={() => setConfirmReset('none')}
+                >
+                  Batal
+                </button>
+                <button
+                  id="confirm-new-round-btn"
+                  type="button"
+                  className="primary-btn"
+                  disabled={isResetting}
+                  onClick={handleNextRound}
+                >
+                  {isResetting ? 'Memproses...' : 'Ya, Reset ke 0%'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div
+            style={{
+              paddingTop: '0.8rem',
+              borderTop: '1px solid rgba(255, 46, 84, 0.22)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '1rem',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <strong style={{ fontSize: '0.88rem', display: 'block', color: '#ff708d' }}>
+                Reset Total Semua Sesi (Peserta + Pengaturan + Video)
+              </strong>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                Kosongkan semua data peserta &amp; skor ke 0%, kembalikan judul/target/logo ke awal, dan hapus video tersimpan.
+              </span>
             </div>
-          )}
+
+            {confirmReset !== 'full' ? (
+              <button
+                id="prepare-full-reset-btn"
+                type="button"
+                className="ghost-btn"
+                style={{ borderColor: 'rgba(255, 46, 84, 0.45)', color: '#ff8da3' }}
+                onClick={() => setConfirmReset('full')}
+              >
+                Reset Total Sesi
+              </button>
+            ) : (
+              <div style={{ display: 'flex', gap: '0.45rem' }}>
+                <button
+                  type="button"
+                  className="ghost-btn"
+                  onClick={() => setConfirmReset('none')}
+                >
+                  Batal
+                </button>
+                <button
+                  id="confirm-full-reset-btn"
+                  type="button"
+                  className="primary-btn"
+                  style={{ background: 'linear-gradient(135deg, #ff4d6d, #d90429)', color: '#ffffff' }}
+                  disabled={isResetting}
+                  onClick={handleFullSessionReset}
+                >
+                  {isResetting ? 'Mereset...' : 'Ya, Reset Total'}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
