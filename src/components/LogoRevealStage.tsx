@@ -409,6 +409,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                           logoLabel={session.logoLabel}
                           renderMode="materialized"
                         />
+                        <div className="shield-metallic-sheen" aria-hidden="true" />
                       </div>
 
                       {effectivePct > 0.5 && effectivePct < 99.8 ? (

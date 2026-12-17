@@ -541,9 +541,9 @@ service cloud.firestore {
           'pulseId', 'ownerId', 'roundNumber', 'senderName', 'amount', 'createdAt'
         ])
         && data.pulseId is string
-        && data.pulseId.size() >= 4
-        && data.pulseId.size() <= 64
-        && data.pulseId.matches("^p[0-9]+_[0-9]+_[a-z0-9]+$")
+        && data.pulseId.size() >= 10
+        && data.pulseId.size() <= 160
+        && data.pulseId.matches("^p[0-9]+_[0-9]+_c[0-4]e[0-7]_[a-z0-9_-]+$")
         && data.ownerId is string
         && data.ownerId.size() >= 1
         && data.ownerId.size() <= 128
@@ -578,6 +578,33 @@ service cloud.firestore {
         && confIsValidIsoTimestamp(data.updatedAt);
     }
 
+    function confIsVerifiedEmailUser() {
+      return confIsAuthenticated()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function confCommitteePathByEmail(emailLower) {
+      return /databases/$(database)/documents/confCommittee/$(emailLower);
+    }
+
+    function confIsAddedCommittee() {
+      return confIsVerifiedEmailUser()
+        && exists(confCommitteePathByEmail(request.auth.token.email.lower()));
+    }
+
+    function confIsValidCommitteeMember(data, emailId) {
+      return confHasRequiredFields(data, ['email', 'addedBy', 'createdAt'])
+        && confHasOnlyAllowedFields(data, ['email', 'addedBy', 'createdAt'])
+        && confIsValidEmail(data.email)
+        && data.email == data.email.lower()
+        && data.email == emailId
+        && data.addedBy is string
+        && data.addedBy == 'reimundoraynaldo@gmail.com'
+        && confIsValidIsoTimestamp(data.createdAt);
+    }
+
     function confBuildParticipantId(roundNum, uid) {
       return 'r' + string(roundNum) + '_' + uid;
     }
@@ -586,9 +613,33 @@ service cloud.firestore {
       return /databases/$(database)/documents/confParticipants/$(participantId);
     }
 
+    function confIsDefaultCacTegalSession(data) {
+      return data.eventTitle == 'BRAND NEW DAY — CAC TEGAL'
+        && data.eventSubtitle == 'Satukan energi seluruh peserta untuk menyalakan emblem kebanggaan ASO Tegal 52!'
+        && data.rewardTitle == 'Special Reward — Top Power Contributor CAC Tegal'
+        && data.targetEnergy == 520
+        && data.roundNumber == 1
+        && data.status == 'live'
+        && data.logoType == 'preset'
+        && data.logoPreset == 'crest'
+        && data.logoCustomUrl == ''
+        && data.logoLabel == 'TEAM TEGAL 52 • MAKE HISTORY';
+    }
+
+    function confPulseIdMatchesBurst(pid, prefix, suffix) {
+      return pid.size() == prefix.size() + 3 + suffix.size()
+        && pid[0:prefix.size()] == prefix
+        && pid[prefix.size() + 3:pid.size()] == suffix;
+    }
+
     function confCheckPulseBurst(data, pPath) {
       return existsAfter(pPath)
         && getAfter(pPath).data.realName == data.senderName
+        && confPulseIdMatchesBurst(
+          data.pulseId,
+          'p' + string(data.roundNumber) + '_' + string(getAfter(pPath).data.burstCount) + '_c',
+          '_' + request.auth.uid.lower()
+        )
         && (
           (
             !exists(pPath)
@@ -603,6 +654,21 @@ service cloud.firestore {
         );
     }
 
+    match /confCommittee/{emailId} {
+      allow get: if isAdmin()
+        || (confIsVerifiedEmailUser() && request.auth.token.email.lower() == emailId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && confIsValidCommitteeMember(request.resource.data, emailId);
+
+      allow update: if isAdmin()
+        && confIsValidCommitteeMember(request.resource.data, emailId)
+        && confAreImmutableFieldsUnchanged(['email', 'addedBy']);
+
+      allow delete: if isAdmin();
+    }
+
     match /confSessions/{sessionId} {
       allow get: if confIsAuthenticated() && sessionId == 'main';
       allow list: if false;
@@ -611,13 +677,14 @@ service cloud.firestore {
         && sessionId == 'main'
         && confIsValidSession(request.resource.data)
         && request.resource.data.hostUid == request.auth.uid
-        && request.resource.data.roundNumber == 1;
+        && request.resource.data.roundNumber == 1
+        && (isAdmin() || confIsAddedCommittee() || confIsDefaultCacTegalSession(request.resource.data));
 
       allow update: if confIsAuthenticated()
         && sessionId == 'main'
-        && (resource.data.hostUid == request.auth.uid || isAdmin())
+        && (isAdmin() || confIsAddedCommittee())
         && confIsValidSession(request.resource.data)
-        && confAreImmutableFieldsUnchanged(['sessionId', 'hostUid', 'hostName', 'createdAt'])
+        && confAreImmutableFieldsUnchanged(['sessionId', 'createdAt'])
         && request.resource.data.roundNumber >= resource.data.roundNumber
         && request.resource.data.roundNumber <= resource.data.roundNumber + 1;
 

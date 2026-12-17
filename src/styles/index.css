@@ -1674,3 +1674,331 @@ textarea {
     padding: 1.25rem;
   }
 }
+
+/* ==========================================================================
+   DEDICATED ATTENDEE SHARE ENERGY CONTROLLER & 4K METALLIC SHEEN
+   ========================================================================== */
+
+.attendee-experience-wrap {
+  max-width: 560px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.attendee-reactor-card {
+  padding: 1.35rem 1.35rem 1.5rem;
+  border-color: rgba(148, 220, 255, 0.2);
+  box-shadow:
+    0 24px 68px rgba(0, 4, 16, 0.72),
+    0 0 42px var(--user-energy-glow, rgba(255, 208, 0, 0.16)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: box-shadow 0.3s ease;
+}
+
+.attendee-hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.22rem, 4.5vw, 1.55rem);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  margin: 0.25rem 0 0;
+}
+
+.attendee-identity-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.62rem 0.82rem;
+  border-radius: var(--radius-md);
+  background: rgba(3, 10, 24, 0.72);
+  border: 1px solid var(--hairline);
+  margin-bottom: 0.85rem;
+}
+
+.attendee-id-left {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.attendee-name-line {
+  font-weight: 800;
+  font-size: 0.96rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attendee-org-line {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.edit-name-pill-btn {
+  padding: 0.42rem 0.78rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline-strong);
+  background: rgba(12, 32, 68, 0.72);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.18s ease, transform 0.14s ease;
+}
+
+.edit-name-pill-btn:hover {
+  background: rgba(20, 48, 96, 0.9);
+  transform: translateY(-1px);
+}
+
+.attendee-live-hud {
+  background: rgba(3, 10, 24, 0.82);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  position: relative;
+  z-index: 3;
+}
+
+.attendee-mini-kpis {
+  margin-top: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+
+.attendee-core-arena {
+  padding: 1.55rem 0.5rem 0.95rem;
+}
+
+.turret-outer-glow {
+  position: absolute;
+  inset: -26px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.68;
+  transition: background 0.25s ease;
+}
+
+.core-selected-emote {
+  font-size: 2.15rem;
+  line-height: 1;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.32));
+}
+
+.upward-custom-bolt {
+  position: absolute;
+  bottom: 0;
+  width: 6px;
+  height: 92px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+  animation: shootBeamToStage 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.bolt-riding-emote {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.15rem;
+}
+
+/* Interactive Energy Color & Emote Customizer Dock */
+.customizer-dock {
+  margin-top: 0.65rem;
+  padding: 1rem 1rem 1.05rem;
+  border-radius: var(--radius-md);
+  background: rgba(3, 10, 24, 0.76);
+  border: 1px solid var(--hairline);
+}
+
+.customizer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.52rem;
+}
+
+.customizer-label {
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.color-orb-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.42rem;
+}
+
+.color-orb-btn {
+  border: 1px solid var(--hairline);
+  background: rgba(8, 20, 44, 0.65);
+  border-radius: var(--radius-sm);
+  padding: 0.48rem 0.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.32rem;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.color-orb-btn.selected {
+  background: rgba(16, 38, 78, 0.92);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #ffffff;
+  transform: translateY(-2px);
+}
+
+.color-orb-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+}
+
+.color-orb-name {
+  font-size: 0.67rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.emote-selector-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 0.38rem;
+}
+
+.emote-pill-btn {
+  height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  background: rgba(8, 20, 44, 0.65);
+  font-size: 1.22rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+}
+
+.emote-pill-btn:hover {
+  transform: scale(1.08);
+}
+
+.emote-pill-btn.selected {
+  background: rgba(18, 44, 88, 0.95);
+  transform: scale(1.12);
+}
+
+/* Admin Committee Roster Manager inside HostControlModal */
+.committee-manager-box {
+  margin-bottom: 1.15rem;
+  padding: 0.95rem 1.05rem;
+  border-radius: var(--radius-md);
+  background: rgba(3, 11, 27, 0.78);
+  border: 1px solid rgba(255, 196, 54, 0.32);
+}
+
+.committee-badges-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.committee-email-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.3rem 0.68rem;
+  border-radius: var(--radius-pill);
+  background: rgba(12, 32, 68, 0.85);
+  border: 1px solid var(--hairline-strong);
+  font-size: 0.77rem;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
+.committee-email-chip.primary-admin-chip {
+  background: rgba(255, 184, 0, 0.16);
+  border-color: rgba(255, 196, 54, 0.48);
+  color: var(--gold-bright);
+}
+
+.chip-remove-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0 0.15rem;
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
+.chip-remove-btn:hover {
+  color: #ff4d6d;
+}
+
+/* 4K Diagonal Specular Sheen Sweep on ASO Tegal 52 Shield */
+.shield-metallic-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.shield-metallic-sheen::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  left: -120%;
+  width: 55%;
+  height: 180%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.18) 50%,
+    transparent 100%
+  );
+  transform: rotate(25deg);
+  animation: shieldSheenGlide 5.6s ease-in-out infinite;
+}
+
+@keyframes shieldSheenGlide {
+  0%,
+  58% {
+    left: -120%;
+  }
+  100% {
+    left: 170%;
+  }
+}
+
+@media (max-width: 480px) {
+  .emote-selector-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .attendee-reactor-card {
+    padding: 1.05rem;
+  }
+}
+

@@ -2,6 +2,7 @@ import { User } from 'firebase/auth';
 import {
   Unsubscribe,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -12,8 +13,10 @@ import {
   where,
 } from 'firebase/firestore';
 import {
+  CommitteeMemberDoc,
   ConferenceParticipant,
   ConferenceSession,
+  EnergyColorId,
   EnergyPulse,
   LogoPreset,
   LogoType,
@@ -25,6 +28,116 @@ import { OperationType, db, handleFirestoreError } from './firebase';
 export const MAIN_SESSION_ID = 'main';
 export const MAX_DELTA_PER_FLUSH = 50;
 export const MAX_CUSTOM_LOGO_LENGTH = 32768;
+export const ORGANIZER_ADMIN_EMAIL = 'reimundoraynaldo@gmail.com';
+
+export interface EnergyColorOption {
+  id: EnergyColorId;
+  codeIdx: number;
+  label: string;
+  coreHex: string;
+  primaryHex: string;
+  secondaryHex: string;
+  glowRgba: string;
+}
+
+export const ENERGY_COLOR_OPTIONS: EnergyColorOption[] = [
+  {
+    id: 'gold',
+    codeIdx: 0,
+    label: 'Fajar Emas',
+    coreHex: '#FFFDF0',
+    primaryHex: '#FFD000',
+    secondaryHex: '#FF7B00',
+    glowRgba: 'rgba(255, 208, 0, 0.52)',
+  },
+  {
+    id: 'cyan',
+    codeIdx: 1,
+    label: 'Quantum Biru',
+    coreHex: '#F0FCFF',
+    primaryHex: '#00F0FF',
+    secondaryHex: '#0066FF',
+    glowRgba: 'rgba(0, 240, 255, 0.52)',
+  },
+  {
+    id: 'crimson',
+    codeIdx: 2,
+    label: 'Merah Tegal',
+    coreHex: '#FFF0F4',
+    primaryHex: '#FF2452',
+    secondaryHex: '#FF6A00',
+    glowRgba: 'rgba(255, 36, 82, 0.52)',
+  },
+  {
+    id: 'emerald',
+    codeIdx: 3,
+    label: 'Emerald',
+    coreHex: '#EEFFF8',
+    primaryHex: '#12F7A8',
+    secondaryHex: '#00C2FF',
+    glowRgba: 'rgba(18, 247, 168, 0.5)',
+  },
+  {
+    id: 'amber',
+    codeIdx: 4,
+    label: 'Sunset Blaze',
+    coreHex: '#FFF8EB',
+    primaryHex: '#FF9500',
+    secondaryHex: '#FF2E63',
+    glowRgba: 'rgba(255, 149, 0, 0.52)',
+  },
+];
+
+export const ENERGY_EMOTE_OPTIONS: string[] = [
+  '⚡',
+  '🔥',
+  '🚀',
+  '🏆',
+  '💎',
+  '✨',
+  '❤️',
+  '🙌',
+];
+
+export function getEnergyColorOption(id: EnergyColorId): EnergyColorOption {
+  return ENERGY_COLOR_OPTIONS.find((c) => c.id === id) || ENERGY_COLOR_OPTIONS[0];
+}
+
+/**
+ * Encodes (roundNumber, burstCount, colorIdx, emoteIdx, uidLower) deterministically
+ * into pulseId so at most 1 pulse document can be created per participant burst,
+ * while remaining 100% compatible with ^p[0-9]+_[0-9]+_[a-z0-9]+$ (<= 64 chars).
+ */
+export function buildEncodedPulseId(
+  roundNumber: number,
+  burstCount: number,
+  uid: string,
+  colorId: EnergyColorId,
+  emote: string
+): string {
+  const colorOpt = getEnergyColorOption(colorId);
+  const emoteIdx = Math.max(0, ENERGY_EMOTE_OPTIONS.indexOf(emote));
+  return `p${roundNumber}_${burstCount}_c${colorOpt.codeIdx}e${emoteIdx}_${uid.toLowerCase()}`;
+}
+
+export function decodePulseVisuals(pulseId: string): {
+  colorOption: EnergyColorOption;
+  emote: string;
+} {
+  const match = pulseId.match(/_c([0-4])e([0-7])(?:_|[a-z0-9])/);
+  if (!match) {
+    return {
+      colorOption: ENERGY_COLOR_OPTIONS[0],
+      emote: '⚡',
+    };
+  }
+  const cIdx = Number(match[1]);
+  const eIdx = Number(match[2]);
+  return {
+    colorOption: ENERGY_COLOR_OPTIONS[cIdx] || ENERGY_COLOR_OPTIONS[0],
+    emote: ENERGY_EMOTE_OPTIONS[eIdx] || '⚡',
+  };
+}
 
 export const DEFAULT_SESSION_TEMPLATE: Omit<
   ConferenceSession,
@@ -49,7 +162,7 @@ export function sanitizeRealName(rawName: string | null | undefined): string {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 60);
-  return cleaned.length > 0 ? cleaned : 'Peserta Conference';
+  return cleaned.length > 0 ? cleaned : 'Peserta CAC Tegal';
 }
 
 export function sanitizeOrganization(rawOrg: string | null | undefined): string {
@@ -65,7 +178,7 @@ export function computeInitials(name: string): string {
     .split(' ')
     .map((part) => part.replace(/[^a-zA-Z0-9]/g, ''))
     .filter(Boolean);
-  if (tokens.length === 0) return 'PC';
+  if (tokens.length === 0) return 'CT';
   if (tokens.length === 1) {
     return tokens[0].slice(0, 2).toUpperCase();
   }
@@ -76,18 +189,119 @@ export function buildParticipantDocId(roundNumber: number, uid: string): string 
   return `r${roundNumber}_${uid}`;
 }
 
-export const ORGANIZER_ADMIN_EMAIL = 'reimundoraynaldo@gmail.com';
+export function isPrimaryOrganizerAdmin(user: User | null | undefined): boolean {
+  if (!user || !user.email) return false;
+  return user.emailVerified && user.email.toLowerCase() === ORGANIZER_ADMIN_EMAIL;
+}
 
-export function canManageSession(
-  user: User | null | undefined,
-  session: ConferenceSession | null
-): boolean {
-  if (!user) return false;
-  if (user.emailVerified && user.email?.toLowerCase() === ORGANIZER_ADMIN_EMAIL) {
-    return true;
+/**
+ * Subscribes to the caller's own committee capability doc (/confCommittee/{myEmail}).
+ * Never reads or enumerates other users' emails.
+ */
+export function subscribeToMyCommitteeAccess(
+  user: User,
+  onResult: (isCommittee: boolean) => void
+): Unsubscribe {
+  if (isPrimaryOrganizerAdmin(user)) {
+    onResult(true);
+    return () => {};
   }
-  if (!session) return true;
-  return session.hostUid === user.uid;
+  if (!db || !user.emailVerified || !user.email) {
+    onResult(false);
+    return () => {};
+  }
+  const emailKey = user.email.trim().toLowerCase();
+  const ref = doc(db, 'confCommittee', emailKey);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      onResult(snap.exists());
+    },
+    () => {
+      // Gracefully fall back to non-committee if confCommittee rules are not yet published
+      onResult(false);
+    }
+  );
+}
+
+/**
+ * Primary Admin ONLY (reimundoraynaldo@gmail.com): subscribes to full list of added committee emails.
+ */
+export function subscribeToCommitteeRoster(
+  user: User,
+  onData: (members: CommitteeMemberDoc[]) => void,
+  onRulesNeedsUpdate?: () => void
+): Unsubscribe {
+  if (!db || !isPrimaryOrganizerAdmin(user)) {
+    onData([]);
+    return () => {};
+  }
+  return onSnapshot(
+    collection(db, 'confCommittee'),
+    (snap) => {
+      const list: CommitteeMemberDoc[] = [];
+      snap.forEach((d) => {
+        list.push(d.data() as CommitteeMemberDoc);
+      });
+      list.sort((a, b) => a.email.localeCompare(b.email));
+      onData(list);
+    },
+    () => {
+      onRulesNeedsUpdate?.();
+    }
+  );
+}
+
+export async function addCommitteeMemberEmail(
+  adminUser: User,
+  rawEmail: string
+): Promise<void> {
+  if (!db || !isPrimaryOrganizerAdmin(adminUser)) {
+    throw new Error('Hanya Admin Utama yang dapat menambahkan email panitia.');
+  }
+  const cleanEmail = rawEmail.trim().toLowerCase();
+  if (
+    cleanEmail.length < 5 ||
+    cleanEmail.length > 160 ||
+    !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanEmail)
+  ) {
+    throw new Error('Format alamat email panitia tidak valid.');
+  }
+  if (cleanEmail === ORGANIZER_ADMIN_EMAIL) {
+    throw new Error('Email ini sudah menjadi Admin Utama secara permanen.');
+  }
+
+  const ref = doc(db, 'confCommittee', cleanEmail);
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      return;
+    }
+    const payload: CommitteeMemberDoc = {
+      email: cleanEmail,
+      addedBy: ORGANIZER_ADMIN_EMAIL,
+      createdAt: new Date().toISOString(),
+    };
+    await setDoc(ref, payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `confCommittee/${cleanEmail}`);
+  }
+}
+
+export async function removeCommitteeMemberEmail(
+  adminUser: User,
+  targetEmail: string
+): Promise<void> {
+  if (!db || !isPrimaryOrganizerAdmin(adminUser)) {
+    throw new Error('Hanya Admin Utama yang dapat menghapus akses panitia.');
+  }
+  const cleanEmail = targetEmail.trim().toLowerCase();
+  const ref = doc(db, 'confCommittee', cleanEmail);
+  try {
+    await deleteDoc(ref);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `confCommittee/${cleanEmail}`);
+  }
 }
 
 export async function ensureMainSessionInitialized(
@@ -189,7 +403,7 @@ export function subscribeToRoundPulses(
         pulses.push(d.data() as EnergyPulse);
       });
       pulses.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      onData(pulses.slice(0, 24));
+      onData(pulses.slice(0, 30));
     },
     (err) => {
       try {
@@ -199,6 +413,19 @@ export function subscribeToRoundPulses(
       }
     }
   );
+}
+
+export async function getExistingPrivateProfile(
+  user: User
+): Promise<ParticipantPrivateProfile | null> {
+  if (!db) return null;
+  const profileRef = doc(db, 'confPrivateProfiles', user.uid);
+  try {
+    const snap = await getDoc(profileRef);
+    return snap.exists() ? (snap.data() as ParticipantPrivateProfile) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `confPrivateProfiles/${user.uid}`);
+  }
 }
 
 export async function syncPrivateProfile(
@@ -294,25 +521,26 @@ export async function transmitEnergyBatch(params: {
   organization: string;
   energyDelta: number;
   clickDelta: number;
+  colorId: EnergyColorId;
+  emote: string;
 }): Promise<void> {
   if (!db) return;
-  const { user, roundNumber } = params;
+  const dbRef = db;
+  const { user, roundNumber, colorId, emote } = params;
   const delta = Math.max(1, Math.min(MAX_DELTA_PER_FLUSH, Math.floor(params.energyDelta)));
   const realName = sanitizeRealName(params.realName || user.displayName);
   const organization = sanitizeOrganization(params.organization);
   const avatarInitials = computeInitials(realName);
   const participantId = buildParticipantDocId(roundNumber, user.uid);
-  const participantRef = doc(db, 'confParticipants', participantId);
-
-  const randSuffix = Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 6) || 'e1';
-  const pulseId = `p${roundNumber}_${Date.now()}_${randSuffix}`;
-  const pulseRef = doc(db, 'confEnergyPulses', pulseId);
+  const participantRef = doc(dbRef, 'confParticipants', participantId);
   const now = new Date().toISOString();
 
   try {
-    await runTransaction(db, async (tx) => {
+    await runTransaction(dbRef, async (tx) => {
       const snap = await tx.get(participantRef);
       let appliedDelta = delta;
+      let nextBurstCount = 1;
+
       if (!snap.exists()) {
         const created: ConferenceParticipant = {
           participantId,
@@ -333,17 +561,26 @@ export async function transmitEnergyBatch(params: {
         const allowedDelta = Math.min(delta, 1000000 - prev.energySent);
         if (allowedDelta <= 0) return;
         appliedDelta = allowedDelta;
+        nextBurstCount = prev.burstCount + 1;
         tx.update(participantRef, {
           realName,
           organization,
           avatarInitials,
           energySent: prev.energySent + allowedDelta,
           clickCount: prev.clickCount + allowedDelta,
-          burstCount: prev.burstCount + 1,
+          burstCount: nextBurstCount,
           lastActiveAt: now,
         });
       }
 
+      const pulseId = buildEncodedPulseId(
+        roundNumber,
+        nextBurstCount,
+        user.uid,
+        colorId,
+        emote
+      );
+      const pulseRef = doc(dbRef, 'confEnergyPulses', pulseId);
       const pulse: EnergyPulse = {
         pulseId,
         ownerId: user.uid,

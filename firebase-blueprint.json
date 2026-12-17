@@ -13,12 +13,12 @@
         },
         "hostUid": {
           "type": "string",
-          "description": "UID of the event host who initialized the session",
+          "description": "UID of the user who initialized the session document",
           "maxLength": 128
         },
         "hostName": {
           "type": "string",
-          "description": "Display name of the event host",
+          "description": "Display name of the initializer",
           "maxLength": 60
         },
         "eventTitle": {
@@ -56,7 +56,7 @@
         },
         "logoPreset": {
           "type": "string",
-          "description": "Selected vector emblem preset identifier",
+          "description": "Selected emblem aura preset identifier",
           "pattern": "^(crest|nexus|horizon)$"
         },
         "logoCustomUrl": {
@@ -97,6 +97,29 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CommitteeMemberDoc": {
+      "title": "Authorized Committee Member",
+      "description": "Per-email committee authorization record managed exclusively by reimundoraynaldo@gmail.com.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Normalized lowercase Gmail address matching document ID",
+          "maxLength": 160
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "Primary admin email ('reimundoraynaldo@gmail.com')",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["email", "addedBy", "createdAt"]
     },
     "ConferenceParticipant": {
       "title": "Conference Participant Score",
@@ -171,13 +194,13 @@
     },
     "EnergyPulse": {
       "title": "Live Stage Energy Pulse",
-      "description": "Immutable energy burst event displayed as live flying energy beams on the stage screen.",
+      "description": "Immutable energy burst event encoding chosen beam color & emote in pulseId suffix.",
       "type": "object",
       "properties": {
         "pulseId": {
           "type": "string",
-          "description": "Unique pulse identifier",
-          "maxLength": 64
+          "description": "Deterministic pulse ID p{round}_{burstCount}_c{colorIdx}e{emoteIdx}_{uidLower}",
+          "maxLength": 160
         },
         "ownerId": {
           "type": "string",
@@ -214,7 +237,7 @@
     },
     "ParticipantPrivateProfile": {
       "title": "Participant Private Contact Profile",
-      "description": "Owner-and-admin-only verified account contact record so public leaderboards never expose emails.",
+      "description": "Owner-only verified account contact record so public leaderboards never expose emails.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -224,7 +247,7 @@
         },
         "email": {
           "type": "string",
-          "description": "Verified Google account email for committee winner verification",
+          "description": "Verified Google account email",
           "maxLength": 160
         },
         "realName": {
@@ -257,6 +280,10 @@
       "schema": "ConferenceSession",
       "description": "Live stage configuration, logo settings, and round state"
     },
+    "/confCommittee/{emailId}": {
+      "schema": "CommitteeMemberDoc",
+      "description": "Per-email committee authorization record (each user can only check own email; primary admin manages roster)"
+    },
     "/confParticipants/{participantId}": {
       "schema": "ConferenceParticipant",
       "description": "Per-round participant real-name leaderboard and energy totals"
@@ -267,7 +294,7 @@
     },
     "/confPrivateProfiles/{userId}": {
       "schema": "ParticipantPrivateProfile",
-      "description": "Private participant contact details accessible only to owner and super admin"
+      "description": "Private participant contact details accessible only to owner"
     }
   }
 }

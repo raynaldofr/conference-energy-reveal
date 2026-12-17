@@ -3,6 +3,8 @@ export type LogoType = 'preset' | 'custom';
 export type LogoPreset = 'crest' | 'nexus' | 'horizon';
 export type ActiveTab = 'transmit' | 'stage' | 'leaderboard';
 
+export type EnergyColorId = 'gold' | 'cyan' | 'crimson' | 'emerald' | 'amber';
+
 export interface ConferenceSession {
   sessionId: string;
   hostUid: string;
@@ -19,6 +21,12 @@ export interface ConferenceSession {
   logoLabel: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CommitteeMemberDoc {
+  email: string;
+  addedBy: string;
+  createdAt: string;
 }
 
 export interface ConferenceParticipant {

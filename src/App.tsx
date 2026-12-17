@@ -4,6 +4,7 @@ import {
   ActiveTab,
   ConferenceParticipant,
   ConferenceSession,
+  EnergyColorId,
   EnergyPulse,
 } from './types/conference';
 import {
@@ -17,12 +18,14 @@ import {
 import {
   DEFAULT_SESSION_TEMPLATE,
   MAX_DELTA_PER_FLUSH,
-  canManageSession,
   ensureMainSessionInitialized,
   ensureParticipantRegisteredForRound,
+  getExistingPrivateProfile,
+  isPrimaryOrganizerAdmin,
   sanitizeOrganization,
   sanitizeRealName,
   subscribeToMainSession,
+  subscribeToMyCommitteeAccess,
   subscribeToRoundParticipants,
   subscribeToRoundPulses,
   syncPrivateProfile,
@@ -33,6 +36,7 @@ import { ParticipantTransmitter } from './components/ParticipantTransmitter';
 import { LogoRevealStage } from './components/LogoRevealStage';
 import { LeaderboardRewards } from './components/LeaderboardRewards';
 import { HostControlModal } from './components/HostControlModal';
+import { AttendeeNameModal } from './components/AttendeeNameModal';
 
 function resolveInitialTab(): ActiveTab {
   if (typeof window === 'undefined') return 'transmit';
@@ -44,18 +48,39 @@ function resolveInitialTab(): ActiveTab {
   return 'transmit';
 }
 
+function readStoredColor(): EnergyColorId {
+  if (typeof window === 'undefined') return 'gold';
+  const v = window.localStorage.getItem('conf_energy_color');
+  if (v === 'gold' || v === 'cyan' || v === 'crimson' || v === 'emerald' || v === 'amber') {
+    return v;
+  }
+  return 'gold';
+}
+
+function readStoredEmote(): string {
+  if (typeof window === 'undefined') return '⚡';
+  return window.localStorage.getItem('conf_energy_emote') || '⚡';
+}
+
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>(resolveInitialTab);
+  const [requestedTab, setRequestedTab] = useState<ActiveTab>(resolveInitialTab);
   const [user, setUser] = useState<User | null>(null);
+  const [isCommitteeMember, setIsCommitteeMember] = useState(false);
+
   const [session, setSession] = useState<ConferenceSession | null>(null);
   const [participants, setParticipants] = useState<ConferenceParticipant[]>([]);
   const [recentPulses, setRecentPulses] = useState<EnergyPulse[]>([]);
 
-  const [realName, setRealName] = useState('Peserta Conference');
+  const [realName, setRealName] = useState('Peserta CAC Tegal');
   const [organization, setOrganization] = useState('');
+  const [selectedColorId, setSelectedColorId] = useState<EnergyColorId>(readStoredColor);
+  const [selectedEmote, setSelectedEmote] = useState<string>(readStoredEmote);
+
   const [pendingEnergy, setPendingEnergy] = useState(0);
   const [soundMuted, setSoundMuted] = useState(false);
   const [showHostModal, setShowHostModal] = useState(false);
+  const [showNameModal, setShowNameModal] = useState(false);
+  const [isFirstNameSetup, setIsFirstNameSetup] = useState(false);
 
   const [authBannerMsg, setAuthBannerMsg] = useState<string | null>(null);
   const [showStandaloneLink, setShowStandaloneLink] = useState<boolean>(() =>
@@ -68,6 +93,8 @@ export const App: React.FC = () => {
   const celebratedRoundRef = useRef<number | null>(null);
   const realNameRef = useRef(realName);
   const organizationRef = useRef(organization);
+  const colorIdRef = useRef<EnergyColorId>(selectedColorId);
+  const emoteRef = useRef<string>(selectedEmote);
   const roundNumberRef = useRef(1);
 
   useEffect(() => {
@@ -79,8 +106,25 @@ export const App: React.FC = () => {
   }, [organization]);
 
   useEffect(() => {
+    colorIdRef.current = selectedColorId;
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('conf_energy_color', selectedColorId);
+    }
+  }, [selectedColorId]);
+
+  useEffect(() => {
+    emoteRef.current = selectedEmote;
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('conf_energy_emote', selectedEmote);
+    }
+  }, [selectedEmote]);
+
+  useEffect(() => {
     normalizeLocalhostIfNeeded();
   }, []);
+
+  // Strict Role Separation: Non-committee attendees ALWAYS stay on 'transmit' (Pure Share Energy UX)
+  const activeTab: ActiveTab = isCommitteeMember ? requestedTab : 'transmit';
 
   const effectiveSession: ConferenceSession = useMemo(() => {
     if (session) {
@@ -118,32 +162,62 @@ export const App: React.FC = () => {
     if (!auth) return;
 
     let unsubSession: (() => void) | null = null;
+    let unsubCommittee: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, async (currentUser) => {
       unsubSession?.();
       unsubSession = null;
+      unsubCommittee?.();
+      unsubCommittee = null;
 
       setUser(currentUser);
 
       if (!currentUser) {
+        setIsCommitteeMember(false);
         setSession(null);
         setParticipants([]);
         setRecentPulses([]);
         setPendingEnergy(0);
         pendingClicksRef.current = 0;
+        setShowNameModal(false);
         return;
       }
 
       setAuthBannerMsg(null);
-      const initialName = sanitizeRealName(currentUser.displayName);
-      setRealName(initialName);
+      const fallbackGmailName = sanitizeRealName(currentUser.displayName);
+      setRealName(fallbackGmailName);
+
+      // Subscribe to committee capability status (reimundoraynaldo@gmail.com or added panitia email)
+      unsubCommittee = subscribeToMyCommitteeAccess(currentUser, (allowed) => {
+        setIsCommitteeMember(allowed);
+      });
 
       try {
         await ensureMainSessionInitialized(currentUser);
-        const savedProfile = await syncPrivateProfile(currentUser);
-        if (savedProfile) {
-          setRealName(savedProfile.realName);
-          setOrganization(savedProfile.organization);
+        const existingProfile = await getExistingPrivateProfile(currentUser);
+        const confirmStorageKey = `conf_name_confirmed_${currentUser.uid}`;
+        const hasConfirmedLocally =
+          typeof window !== 'undefined' &&
+          window.localStorage.getItem(confirmStorageKey) === '1';
+
+        if (existingProfile) {
+          setRealName(existingProfile.realName);
+          setOrganization(existingProfile.organization);
+          if (!hasConfirmedLocally && !isPrimaryOrganizerAdmin(currentUser)) {
+            setIsFirstNameSetup(true);
+            setShowNameModal(true);
+          }
+        } else {
+          const createdProfile = await syncPrivateProfile(currentUser);
+          if (createdProfile) {
+            setRealName(createdProfile.realName);
+            setOrganization(createdProfile.organization);
+          }
+          // Prompt non-admin attendee right after first Gmail login to confirm/fill their Real Name!
+          if (!isPrimaryOrganizerAdmin(currentUser)) {
+            setIsFirstNameSetup(true);
+            setShowNameModal(true);
+          }
         }
       } catch (err) {
         setAuthBannerMsg(
@@ -161,11 +235,11 @@ export const App: React.FC = () => {
 
     return () => {
       unsubSession?.();
+      unsubCommittee?.();
       unsubAuth();
     };
   }, []);
 
-  // Subscribe to active round participants and energy pulses when authenticated
   useEffect(() => {
     if (!user) return;
     const activeRound = session?.roundNumber ?? 1;
@@ -204,6 +278,8 @@ export const App: React.FC = () => {
         organization: organizationRef.current,
         energyDelta: chunk,
         clickDelta: chunk,
+        colorId: colorIdRef.current,
+        emote: emoteRef.current,
       });
     } catch (err) {
       pendingClicksRef.current += chunk;
@@ -216,14 +292,13 @@ export const App: React.FC = () => {
     }
   }, [user]);
 
-  // Periodic 850ms batch transmitter for smooth 60fps tapping without single-doc contention
   useEffect(() => {
     if (!user) return;
     const interval = window.setInterval(() => {
       if (pendingClicksRef.current > 0) {
         void flushPendingEnergy();
       }
-    }, 850);
+    }, 820);
     return () => window.clearInterval(interval);
   }, [user, flushPendingEnergy]);
 
@@ -240,7 +315,6 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Deferred sign-in on tap per build-application guidelines
   const handleTapEnergy = useCallback(async () => {
     if (effectiveSession.status === 'paused') return;
 
@@ -265,6 +339,8 @@ export const App: React.FC = () => {
           organization: '',
           energyDelta: 1,
           clickDelta: 1,
+          colorId: colorIdRef.current,
+          emote: emoteRef.current,
         });
       } catch (err) {
         setAuthBannerMsg(err instanceof Error ? err.message : 'Gagal mencatat energi awal.');
@@ -290,6 +366,11 @@ export const App: React.FC = () => {
       setRealName(cleanName);
       setOrganization(cleanOrg);
 
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(`conf_name_confirmed_${user.uid}`, '1');
+      }
+      setIsFirstNameSetup(false);
+
       await syncPrivateProfile(user, cleanName, cleanOrg);
       await ensureParticipantRegisteredForRound(
         user,
@@ -310,7 +391,6 @@ export const App: React.FC = () => {
     [participants]
   );
 
-  // Play celebration fanfare once per round when energy hits 100%
   useEffect(() => {
     if (!user) return;
     const pct =
@@ -337,11 +417,10 @@ export const App: React.FC = () => {
     return { myParticipant: participants[idx], myRank: idx + 1 };
   }, [participants, user]);
 
-  const isHost = canManageSession(user, session);
   const standaloneUrl = typeof window !== 'undefined' ? getStandaloneBrowserUrl() : '/';
 
   const switchTab = (tab: ActiveTab) => {
-    setActiveTab(tab);
+    setRequestedTab(tab);
     if (typeof window !== 'undefined') {
       const nextUrl = new URL(window.location.href);
       nextUrl.searchParams.set('view', tab);
@@ -368,52 +447,65 @@ export const App: React.FC = () => {
                   className={`status-dot ${effectiveSession.status === 'paused' ? 'paused' : ''}`}
                 />
                 <span>
-                  BRAND NEW DAY &bull; Ronde #{effectiveSession.roundNumber} &bull;{' '}
-                  {effectiveSession.status === 'paused'
-                    ? 'Standby'
-                    : effectiveSession.status === 'revealed'
-                      ? '100% Menyala'
-                      : 'Live'}
+                  {isCommitteeMember ? 'MODE PANITIA' : 'SHARE ENERGY'} &bull; Ronde #
+                  {effectiveSession.roundNumber}
                 </span>
               </span>
             </div>
           </div>
 
-          <nav className="nav-tabs" aria-label="Mode Tampilan Aplikasi">
-            <button
-              id="tab-transmit"
-              type="button"
-              className={`nav-tab ${activeTab === 'transmit' ? 'active' : ''}`}
-              onClick={() => switchTab('transmit')}
-            >
-              Kirim Energy
-            </button>
-            <button
-              id="tab-stage"
-              type="button"
-              className={`nav-tab ${activeTab === 'stage' ? 'active' : ''}`}
-              onClick={() => switchTab('stage')}
-            >
-              Layar Utama (Logo)
-            </button>
-            <button
-              id="tab-leaderboard"
-              type="button"
-              className={`nav-tab ${activeTab === 'leaderboard' ? 'active' : ''}`}
-              onClick={() => switchTab('leaderboard')}
-            >
-              Statistik &amp; Reward
-            </button>
-          </nav>
+          {/* ONLY Committee Members see Stage & Leaderboard Navigation Tabs! */}
+          {isCommitteeMember ? (
+            <nav className="nav-tabs" aria-label="Menu Operator Panitia">
+              <button
+                id="tab-transmit"
+                type="button"
+                className={`nav-tab ${activeTab === 'transmit' ? 'active' : ''}`}
+                onClick={() => switchTab('transmit')}
+              >
+                Mode Peserta
+              </button>
+              <button
+                id="tab-stage"
+                type="button"
+                className={`nav-tab ${activeTab === 'stage' ? 'active' : ''}`}
+                onClick={() => switchTab('stage')}
+              >
+                Layar Utama 4K
+              </button>
+              <button
+                id="tab-leaderboard"
+                type="button"
+                className={`nav-tab ${activeTab === 'leaderboard' ? 'active' : ''}`}
+                onClick={() => switchTab('leaderboard')}
+              >
+                Statistik &amp; Reward
+              </button>
+            </nav>
+          ) : null}
 
           <div className="topbar-actions">
+            {user ? (
+              <button
+                id="topbar-edit-name-btn"
+                type="button"
+                className="ghost-btn"
+                onClick={() => {
+                  setIsFirstNameSetup(false);
+                  setShowNameModal(true);
+                }}
+              >
+                ✎ Isi Nama
+              </button>
+            ) : null}
+
             <button
               id="toggle-sound-btn"
               type="button"
               className="icon-btn"
               onClick={() => setSoundMuted((m) => !m)}
-              title={soundMuted ? 'Nyalakan Efek Suara' : 'Bisukan Efek Suara'}
-              aria-label={soundMuted ? 'Nyalakan Efek Suara' : 'Bisukan Efek Suara'}
+              title={soundMuted ? 'Nyalakan Suara' : 'Bisukan Suara'}
+              aria-label={soundMuted ? 'Nyalakan Suara' : 'Bisukan Suara'}
             >
               {soundMuted ? (
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -430,11 +522,11 @@ export const App: React.FC = () => {
               )}
             </button>
 
-            {user && isHost ? (
+            {user && isCommitteeMember ? (
               <button
                 id="host-settings-btn"
                 type="button"
-                className="ghost-btn"
+                className="primary-btn"
                 onClick={() => setShowHostModal(true)}
               >
                 Panel Panitia
@@ -448,7 +540,7 @@ export const App: React.FC = () => {
                 className="primary-btn"
                 onClick={handleSignIn}
               >
-                Masuk dengan Google
+                Masuk Gmail
               </button>
             ) : (
               <button
@@ -494,7 +586,14 @@ export const App: React.FC = () => {
             participantCount={participants.length}
             realName={realName}
             organization={organization}
-            onSaveIdentity={handleSaveIdentity}
+            selectedColorId={selectedColorId}
+            selectedEmote={selectedEmote}
+            onSelectColor={setSelectedColorId}
+            onSelectEmote={setSelectedEmote}
+            onOpenNameModal={() => {
+              setIsFirstNameSetup(false);
+              setShowNameModal(true);
+            }}
             onTapEnergy={handleTapEnergy}
             onRequestSignIn={handleSignIn}
           />
@@ -510,7 +609,9 @@ export const App: React.FC = () => {
             soundMuted={soundMuted}
             onRequestSignIn={handleSignIn}
             onOpenLeaderboard={() => switchTab('leaderboard')}
-            onOpenHostControls={user && isHost ? () => setShowHostModal(true) : undefined}
+            onOpenHostControls={
+              user && isCommitteeMember ? () => setShowHostModal(true) : undefined
+            }
           />
         ) : (
           <LeaderboardRewards
@@ -522,8 +623,20 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {showHostModal && user && isHost ? (
+      {showNameModal && user ? (
+        <AttendeeNameModal
+          initialName={realName}
+          initialOrganization={organization}
+          gmailAddress={user.email}
+          isFirstSetup={isFirstNameSetup}
+          onSave={handleSaveIdentity}
+          onClose={() => setShowNameModal(false)}
+        />
+      ) : null}
+
+      {showHostModal && user && isCommitteeMember ? (
         <HostControlModal
+          user={user}
           session={effectiveSession}
           onClose={() => setShowHostModal(false)}
         />
