@@ -1,0 +1,8 @@
+.git/
+.gitignore
+.github/
+.env
+.env.*
+!.env.example
+*.log
+README.md

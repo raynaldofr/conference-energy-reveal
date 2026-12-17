@@ -1,0 +1,16 @@
+{
+  "name": "Arena Energi Conference",
+  "short_name": "Energi Reveal",
+  "description": "Kirim energi ke layar panggung conference untuk membuka logo utama dan raih reward kontributor terbaik.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0D1117",
+  "theme_color": "#0D1117",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

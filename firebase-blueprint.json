@@ -1,0 +1,273 @@
+{
+  "entities": {
+    "ConferenceSession": {
+      "title": "Conference Energy Session",
+      "description": "Active conference stage configuration, logo reveal target, and round state.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "description": "Fixed session identifier ('main')",
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_-]+$"
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "UID of the event host who initialized the session",
+          "maxLength": 128
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Display name of the event host",
+          "maxLength": 60
+        },
+        "eventTitle": {
+          "type": "string",
+          "description": "Conference event title shown on participant phones and stage display",
+          "maxLength": 80
+        },
+        "eventSubtitle": {
+          "type": "string",
+          "description": "Short call-to-action instruction for attendees",
+          "maxLength": 140
+        },
+        "rewardTitle": {
+          "type": "string",
+          "description": "Name of the gimmick reward for top energy senders",
+          "maxLength": 80
+        },
+        "targetEnergy": {
+          "type": "integer",
+          "description": "Total energy required to reach 100% logo reveal (50..1000000)"
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Active session round number (1..9999)"
+        },
+        "status": {
+          "type": "string",
+          "description": "Current session state: live, paused, or revealed",
+          "pattern": "^(live|paused|revealed)$"
+        },
+        "logoType": {
+          "type": "string",
+          "description": "Logo mode: preset emblem or custom uploaded image",
+          "pattern": "^(preset|custom)$"
+        },
+        "logoPreset": {
+          "type": "string",
+          "description": "Selected vector emblem preset identifier",
+          "pattern": "^(crest|nexus|horizon)$"
+        },
+        "logoCustomUrl": {
+          "type": "string",
+          "description": "Optional HTTPS image URL or compact resized data:image URL for custom conference logo",
+          "maxLength": 32768
+        },
+        "logoLabel": {
+          "type": "string",
+          "description": "Brand or conference wordmark displayed with the logo",
+          "maxLength": 48
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO-8601 last update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "sessionId",
+        "hostUid",
+        "hostName",
+        "eventTitle",
+        "eventSubtitle",
+        "rewardTitle",
+        "targetEnergy",
+        "roundNumber",
+        "status",
+        "logoType",
+        "logoPreset",
+        "logoCustomUrl",
+        "logoLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConferenceParticipant": {
+      "title": "Conference Participant Score",
+      "description": "Per-round participant real-name entry and cumulative energy/click statistics.",
+      "type": "object",
+      "properties": {
+        "participantId": {
+          "type": "string",
+          "description": "Deterministic ID formatted as r{roundNumber}_{ownerId}",
+          "maxLength": 140
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated participant Firebase UID",
+          "maxLength": 128
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Session round number (1..9999)"
+        },
+        "realName": {
+          "type": "string",
+          "description": "Participant real full name for leaderboard and reward claim",
+          "maxLength": 60
+        },
+        "organization": {
+          "type": "string",
+          "description": "Optional company, division, or table/seat label",
+          "maxLength": 60
+        },
+        "avatarInitials": {
+          "type": "string",
+          "description": "1-3 uppercase initials derived from realName",
+          "maxLength": 3
+        },
+        "energySent": {
+          "type": "integer",
+          "description": "Cumulative energy units contributed in this round"
+        },
+        "clickCount": {
+          "type": "integer",
+          "description": "Total tap/click interactions made in this round"
+        },
+        "burstCount": {
+          "type": "integer",
+          "description": "Number of energy batches transmitted"
+        },
+        "joinedAt": {
+          "type": "string",
+          "description": "ISO-8601 timestamp when participant joined this round",
+          "maxLength": 40
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "description": "ISO-8601 timestamp of most recent energy transmission",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "participantId",
+        "ownerId",
+        "roundNumber",
+        "realName",
+        "organization",
+        "avatarInitials",
+        "energySent",
+        "clickCount",
+        "burstCount",
+        "joinedAt",
+        "lastActiveAt"
+      ]
+    },
+    "EnergyPulse": {
+      "title": "Live Stage Energy Pulse",
+      "description": "Immutable energy burst event displayed as live flying energy beams on the stage screen.",
+      "type": "object",
+      "properties": {
+        "pulseId": {
+          "type": "string",
+          "description": "Unique pulse identifier",
+          "maxLength": 64
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated sender UID",
+          "maxLength": 128
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Session round number (1..9999)"
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Real name of the participant sending energy",
+          "maxLength": 60
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Energy units in this burst (1..50)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "pulseId",
+        "ownerId",
+        "roundNumber",
+        "senderName",
+        "amount",
+        "createdAt"
+      ]
+    },
+    "ParticipantPrivateProfile": {
+      "title": "Participant Private Contact Profile",
+      "description": "Owner-and-admin-only verified account contact record so public leaderboards never expose emails.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated participant UID (matches document ID)",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Google account email for committee winner verification",
+          "maxLength": 160
+        },
+        "realName": {
+          "type": "string",
+          "description": "Confirmed real name of participant",
+          "maxLength": 60
+        },
+        "organization": {
+          "type": "string",
+          "description": "Optional division or company",
+          "maxLength": 60
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO-8601 update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "email",
+        "realName",
+        "organization",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/confSessions/{sessionId}": {
+      "schema": "ConferenceSession",
+      "description": "Live stage configuration, logo settings, and round state"
+    },
+    "/confParticipants/{participantId}": {
+      "schema": "ConferenceParticipant",
+      "description": "Per-round participant real-name leaderboard and energy totals"
+    },
+    "/confEnergyPulses/{pulseId}": {
+      "schema": "EnergyPulse",
+      "description": "Append-only live energy pulses for stage screen animations"
+    },
+    "/confPrivateProfiles/{userId}": {
+      "schema": "ParticipantPrivateProfile",
+      "description": "Private participant contact details accessible only to owner and super admin"
+    }
+  }
+}
