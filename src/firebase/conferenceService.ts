@@ -76,11 +76,16 @@ export function buildParticipantDocId(roundNumber: number, uid: string): string 
   return `r${roundNumber}_${uid}`;
 }
 
+export const ORGANIZER_ADMIN_EMAIL = 'reimundoraynaldo@gmail.com';
+
 export function canManageSession(
   user: User | null | undefined,
   session: ConferenceSession | null
 ): boolean {
   if (!user) return false;
+  if (user.emailVerified && user.email?.toLowerCase() === ORGANIZER_ADMIN_EMAIL) {
+    return true;
+  }
   if (!session) return true;
   return session.hostUid === user.uid;
 }

@@ -278,13 +278,24 @@ service cloud.firestore {
         && confIsValidIsoTimestamp(data.updatedAt);
     }
 
-    function confParticipantDocPath(roundNum, uid) {
-      return /databases/$(database)/documents/confParticipants/$('r' + string(roundNum) + '_' + uid);
+    function confIsOrganizerAdmin() {
+      return confIsAuthenticated()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'reimundoraynaldo@gmail.com';
     }
 
-    function confPulseMatchesParticipantBurst(data) {
-      let pPath = confParticipantDocPath(data.roundNumber, request.auth.uid);
+    function confBuildParticipantId(roundNum, uid) {
+      return 'r' + string(roundNum) + '_' + uid;
+    }
+
+    function confParticipantPathById(participantId) {
+      return /databases/$(database)/documents/confParticipants/$(participantId);
+    }
+
+    function confCheckPulseBurst(data, pPath) {
       return existsAfter(pPath)
+        && getAfter(pPath).data.realName == data.senderName
         && (
           (
             !exists(pPath)
@@ -311,7 +322,7 @@ service cloud.firestore {
 
       allow update: if confIsAuthenticated()
         && sessionId == 'main'
-        && resource.data.hostUid == request.auth.uid
+        && (resource.data.hostUid == request.auth.uid || confIsOrganizerAdmin())
         && confIsValidSession(request.resource.data)
         && confAreImmutableFieldsUnchanged(['sessionId', 'hostUid', 'hostName', 'createdAt'])
         && request.resource.data.roundNumber >= resource.data.roundNumber
@@ -327,7 +338,7 @@ service cloud.firestore {
         && confIsValidParticipant(request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.participantId == participantId
-        && participantId == 'r' + string(request.resource.data.roundNumber) + '_' + request.auth.uid
+        && participantId == confBuildParticipantId(request.resource.data.roundNumber, request.auth.uid)
         && confIsActiveRound(request.resource.data.roundNumber)
         && (
           (request.resource.data.energySent == 0 && request.resource.data.burstCount == 0)
@@ -364,7 +375,10 @@ service cloud.firestore {
         && request.resource.data.pulseId == pulseId
         && request.resource.data.ownerId == request.auth.uid
         && confIsActiveUnpausedRound(request.resource.data.roundNumber)
-        && confPulseMatchesParticipantBurst(request.resource.data);
+        && confCheckPulseBurst(
+          request.resource.data,
+          confParticipantPathById(confBuildParticipantId(request.resource.data.roundNumber, request.auth.uid))
+        );
 
       allow update, delete: if false;
     }
