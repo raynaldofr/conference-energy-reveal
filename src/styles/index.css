@@ -1049,11 +1049,16 @@ textarea {
 }
 
 .pure-charge-badge {
-  margin-top: 1.15rem;
+  margin-top: 0.95rem;
+  padding: 0.32rem 1.05rem 0.42rem;
+  border-radius: var(--radius-pill);
+  background: rgba(3, 10, 24, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 220, 255, 0.16);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.2rem;
+  gap: 0.16rem;
 }
 
 .pure-charge-pct {
@@ -1070,6 +1075,7 @@ textarea {
 .pure-charge-sub {
   font-size: 0.78rem;
   color: var(--text-secondary);
+  text-align: center;
 }
 
 /* Ready 2027 Tegal Cinematic Movie Overlay */
@@ -1992,13 +1998,181 @@ textarea {
   }
 }
 
-@media (max-width: 480px) {
-  .emote-selector-row {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+@media (max-width: 640px) {
+  .topbar-inner {
+    padding: 0.45rem 0.75rem;
+    gap: 0.5rem;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+  }
+
+  .brand-name {
+    font-size: 0.82rem;
+  }
+
+  .brand-round {
+    font-size: 0.68rem;
+  }
+
+  #topbar-edit-name-btn {
+    display: none;
+  }
+
+  .topbar-actions {
+    gap: 0.38rem;
+  }
+
+  .topbar-actions .ghost-btn,
+  .topbar-actions .primary-btn {
+    padding: 0.38rem 0.66rem;
+    font-size: 0.75rem;
+  }
+
+  .topbar-actions .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .main-content {
+    padding: 0.45rem 0.55rem 0.75rem;
   }
 
   .attendee-reactor-card {
-    padding: 1.05rem;
+    padding: 0.68rem 0.72rem 0.75rem;
+    border-radius: var(--radius-md);
+  }
+
+  .attendee-identity-strip {
+    padding: 0.4rem 0.62rem;
+    margin-bottom: 0.45rem;
+  }
+
+  .attendee-name-line {
+    font-size: 0.88rem;
+  }
+
+  .attendee-org-line {
+    font-size: 0.69rem;
+  }
+
+  .edit-name-pill-btn {
+    padding: 0.32rem 0.62rem;
+    font-size: 0.71rem;
+  }
+
+  .attendee-live-hud {
+    padding: 0.5rem 0.68rem;
+    gap: 0.62rem;
+  }
+
+  .mini-crest-pod {
+    width: 44px;
+    height: 50px;
+  }
+
+  .progress-label {
+    font-size: 0.68rem;
+  }
+
+  .progress-numbers {
+    font-size: 0.84rem;
+  }
+
+  .attendee-mini-kpis {
+    margin-top: 0.3rem;
+    font-size: 0.7rem;
+  }
+
+  .attendee-core-arena {
+    padding: 0.65rem 0.25rem 0.35rem;
+  }
+
+  .reactor-outer-turret {
+    padding: 9px;
+  }
+
+  .energy-core-btn {
+    width: clamp(140px, 37vw, 174px);
+    height: clamp(140px, 37vw, 174px);
+  }
+
+  .core-selected-emote {
+    font-size: 1.75rem;
+  }
+
+  .core-btn-title {
+    font-size: 0.88rem;
+  }
+
+  .core-btn-hint {
+    font-size: 0.68rem;
+  }
+
+  .combo-readout {
+    margin-top: 0.32rem;
+    min-height: 1.45rem;
+    font-size: 0.74rem;
+    line-height: 1.3;
+  }
+
+  .customizer-dock {
+    margin-top: 0.35rem;
+    padding: 0.55rem 0.58rem 0.6rem;
+  }
+
+  .customizer-group {
+    gap: 0.34rem;
+  }
+
+  .customizer-label {
+    font-size: 0.63rem;
+  }
+
+  .color-orb-row {
+    gap: 0.28rem;
+  }
+
+  .color-orb-btn {
+    padding: 0.34rem 0.14rem;
+    gap: 0.22rem;
+  }
+
+  .color-orb-dot {
+    width: 20px;
+    height: 20px;
+  }
+
+  .color-orb-name {
+    font-size: 0.61rem;
+  }
+
+  .emote-selector-row {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 0.24rem;
+  }
+
+  .emote-pill-btn {
+    height: 36px;
+    font-size: 1.06rem;
+  }
+}
+
+@media (max-height: 700px) and (max-width: 640px) {
+  .energy-core-btn {
+    width: 128px;
+    height: 128px;
+  }
+
+  .attendee-core-arena {
+    padding: 0.42rem 0.2rem 0.22rem;
+  }
+
+  .emote-pill-btn {
+    height: 33px;
+    font-size: 1rem;
   }
 }
 

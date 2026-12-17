@@ -263,10 +263,14 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
     setIsFullscreen(false);
   };
 
+  const lastImpactToneMsRef = useRef(0);
   const handleCoreImpact = useCallback(() => {
+    const now = performance.now();
+    if (now - lastImpactToneMsRef.current < 240) return;
+    lastImpactToneMsRef.current = now;
     setImpactPulse(true);
     playStageBeamImpactTone(soundMuted);
-    window.setTimeout(() => setImpactPulse(false), 210);
+    window.setTimeout(() => setImpactPulse(false), 180);
   }, [soundMuted]);
 
   return (

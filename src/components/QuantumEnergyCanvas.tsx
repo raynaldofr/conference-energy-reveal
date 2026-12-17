@@ -123,14 +123,76 @@ interface AmbientMote {
   isSquare: boolean;
 }
 
+const buildCrownRaysSprite = (): HTMLCanvasElement | null => {
+  if (typeof document === 'undefined') return null;
+  const size = 640;
+  const half = size * 0.5;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  const rayCount = 24;
+  for (let r = 0; r < rayCount; r++) {
+    const angle = (r / rayCount) * Math.PI * 2;
+    const len = half * (0.76 + (r % 3) * 0.08);
+    const pal = ENERGY_COLOR_OPTIONS[r % ENERGY_COLOR_OPTIONS.length];
+
+    octx.save();
+    octx.translate(half, half);
+    octx.rotate(angle);
+    const rGrad = octx.createLinearGradient(28, 0, len, 0);
+    rGrad.addColorStop(0, pal.primaryHex);
+    rGrad.addColorStop(0.55, pal.secondaryHex);
+    rGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    octx.fillStyle = rGrad;
+    octx.globalAlpha = 0.24;
+    octx.beginPath();
+    octx.moveTo(26, -3);
+    octx.lineTo(len, -(11 + (r % 3) * 7));
+    octx.lineTo(len, 11 + (r % 3) * 7);
+    octx.lineTo(26, 3);
+    octx.closePath();
+    octx.fill();
+    octx.restore();
+  }
+  return off;
+};
+
+const buildPhotonHeadSprites = (): Map<string, HTMLCanvasElement> => {
+  const map = new Map<string, HTMLCanvasElement>();
+  if (typeof document === 'undefined') return map;
+  const size = 64;
+  const half = size * 0.5;
+
+  for (const opt of ENERGY_COLOR_OPTIONS) {
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext('2d');
+    if (octx) {
+      const grad = octx.createRadialGradient(half, half, 1, half, half, half);
+      grad.addColorStop(0, opt.coreHex);
+      grad.addColorStop(0.42, opt.primaryHex);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      octx.fillStyle = grad;
+      octx.beginPath();
+      octx.arc(half, half, half, 0, Math.PI * 2);
+      octx.fill();
+    }
+    map.set(opt.id, off);
+  }
+  return map;
+};
+
 /**
- * 4K 60fps Front Projector Stage Engine:
- * - Reflects each participant's chosen Energy Color & chosen Emote live on screen!
- * - Renders 120+ participant orbital star beacons colored with their chosen theme & emote
- * - Fires multi-style beams (Helix, Comet, Lightning, Prism) with giant crisp emotes riding the beam head
- * - Triggers radial shockwaves, floating emote bursts, and staggered glass callout badges around the ASO Tegal 52 Tameng
+ * 4K 60fps Front Projector Stage Engine (GPU-friendly):
+ * - Uses pre-rendered offscreen sprites for crown rays & photon heads (zero per-frame gradient allocations)
+ * - Zero ctx.shadowBlur in the 60fps loop (uses crisp dark strokeText outlines instead)
+ * - Batched polyline beam trails for silky-smooth 120-participant bursts
  */
-export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
+const QuantumEnergyCanvasInner: React.FC<QuantumEnergyCanvasProps> = ({
   progressPct,
   participants,
   incomingPulses,
@@ -307,7 +369,7 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
       trail: [],
     });
 
-    if (beamsRef.current.length > 44) {
+    if (beamsRef.current.length > 28) {
       beamsRef.current.shift();
     }
   };
@@ -335,7 +397,7 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
     const list = participantsRef.current;
 
     const unseen = incomingPulses.filter((p) => !seenPulseIdsRef.current.has(p.pulseId));
-    unseen.slice(0, 10).forEach((pulse, idx) => {
+    unseen.slice(0, 8).forEach((pulse, idx) => {
       seenPulseIdsRef.current.add(pulse.pulseId);
       const { colorOption, emote } = decodePulseVisuals(pulse.pulseId);
 
@@ -377,14 +439,17 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
+
+    const crownSprite = buildCrownRaysSprite();
+    const headSprites = buildPhotonHeadSprites();
 
     let animId = 0;
     let motes: AmbientMote[] = [];
 
     const initMotes = (w: number, h: number) => {
-      const count = Math.min(135, Math.max(64, Math.floor((w * h) / 13500)));
+      const count = Math.min(85, Math.max(44, Math.floor((w * h) / 20000)));
       motes = Array.from({ length: count }, (_, i) => {
         const pal = ENERGY_COLOR_OPTIONS[i % ENERGY_COLOR_OPTIONS.length];
         return {
@@ -392,8 +457,8 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
           y: Math.random() * h,
           vx: (Math.random() - 0.5) * 0.55,
           vy: -(0.28 + Math.random() * 0.85),
-          size: 2 + Math.random() * 4.5,
-          alpha: 0.22 + Math.random() * 0.58,
+          size: 2 + Math.random() * 4,
+          alpha: 0.22 + Math.random() * 0.52,
           color: i % 2 === 0 ? pal.primaryHex : pal.secondaryHex,
           isSquare: i % 3 !== 0,
         };
@@ -404,7 +469,8 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
       const parent = canvas.parentElement;
       if (!parent) return;
       const rect = parent.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      // Cap DPR at 1.5 so 4K/Retina screens stay locked at 60fps
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = Math.max(320, rect.width);
       const h = Math.max(320, rect.height);
       sizeRef.current = { w, h };
@@ -442,7 +508,7 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
       const rosterCount = useDemo120 ? 120 : realRoster.length;
 
       // Demo 120 Simulation: showcases all 5 colors & all 8 emotes flying from 120 attendee nodes!
-      if (useDemo120 && demoTick >= 10) {
+      if (useDemo120 && demoTick >= 11) {
         demoTick = 0;
         const rndIdx = Math.floor(Math.random() * 120);
         const demoName = DEMO_120_NAMES[rndIdx % DEMO_120_NAMES.length].trim();
@@ -460,7 +526,7 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
           ownerKey: `demo_${rndIdx}`,
           styleHint: rndIdx,
         });
-      } else if (!useDemo120 && ambientTick > 105) {
+      } else if (!useDemo120 && ambientTick > 110) {
         ambientTick = 0;
         const ambColor =
           ENERGY_COLOR_OPTIONS[Math.floor(Math.random() * ENERGY_COLOR_OPTIONS.length)];
@@ -501,38 +567,22 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // 1. 4K MULTI-SPECTRUM VOLUMETRIC CROWN RAYS BEHIND THE TRANSPARENT TAMENG
-      const rayCount = 26;
-      const baseRayLen = Math.min(w, h) * (0.37 + (pct / 100) * 0.23);
-      ctx.save();
-      ctx.translate(tx, ty);
-      for (let r = 0; r < rayCount; r++) {
-        const angle =
-          (r / rayCount) * Math.PI * 2 + time * (r % 2 === 0 ? 0.13 : -0.085);
-        const pulseScale = 0.8 + 0.26 * Math.sin(time * 2.3 + r * 1.25);
-        const len = baseRayLen * pulseScale;
-        const pal = ENERGY_COLOR_OPTIONS[r % ENERGY_COLOR_OPTIONS.length];
-        const alpha = 0.068 + (pct / 100) * 0.095 + coreFlashRef.current * 0.06;
+      // 1. 4K MULTI-SPECTRUM CROWN RAYS (Hardware-accelerated offscreen sprite rotation)
+      if (crownSprite) {
+        const crownSpan = Math.min(w, h) * (0.88 + (pct / 100) * 0.34);
+        const halfSpan = crownSpan * 0.5;
+        ctx.globalAlpha = Math.min(1, 0.55 + (pct / 100) * 0.45 + coreFlashRef.current * 0.25);
 
         ctx.save();
-        ctx.rotate(angle);
-        const rGrad = ctx.createLinearGradient(38, 0, len, 0);
-        rGrad.addColorStop(0, pal.primaryHex);
-        rGrad.addColorStop(0.55, pal.secondaryHex);
-        rGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = rGrad;
-        ctx.globalAlpha = Math.min(0.46, alpha);
-        ctx.beginPath();
-        ctx.moveTo(32, -3);
-        ctx.lineTo(len, -(11 + (r % 3) * 7));
-        ctx.lineTo(len, 11 + (r % 3) * 7);
-        ctx.lineTo(32, 3);
-        ctx.closePath();
-        ctx.fill();
+        ctx.translate(tx, ty);
+        ctx.rotate(time * 0.11);
+        ctx.drawImage(crownSprite, -halfSpan, -halfSpan, crownSpan, crownSpan);
+        ctx.rotate(-time * 0.19);
+        ctx.scale(0.86, 0.86);
+        ctx.drawImage(crownSprite, -halfSpan, -halfSpan, crownSpan, crownSpan);
         ctx.restore();
+        ctx.globalAlpha = 1;
       }
-      ctx.restore();
-      ctx.globalAlpha = 1;
 
       // 2. FLOWING 4K SILK HORIZON AURORA WAVES
       const ribbonWaves = [
@@ -543,7 +593,7 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
       ];
       for (const rw of ribbonWaves) {
         ctx.beginPath();
-        for (let x = 0; x <= w; x += 14) {
+        for (let x = 0; x <= w; x += 28) {
           const yy =
             rw.y +
             Math.sin(x * rw.freq + time * rw.spd) * rw.amp +
@@ -598,9 +648,17 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
       }
       ctx.globalAlpha = 1;
 
-      // 5. 120-PARTICIPANT LIVE ORBITAL CONSTELLATION (Showing Each Attendee's Chosen Color & Emote!)
+      // 5. 120-PARTICIPANT LIVE ORBITAL CONSTELLATION (Zero shadowBlur!)
       if (rosterCount > 0) {
-        const maxNodes = Math.min(130, rosterCount);
+        const maxNodes = Math.min(125, rosterCount);
+        const labelQueue: Array<{
+          x: number;
+          y: number;
+          text: string;
+          alpha: number;
+          isTop3: boolean;
+        }> = [];
+
         for (let i = 0; i < maxNodes; i++) {
           const isDemo = useDemo120;
           const pName = isDemo
@@ -634,7 +692,6 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
             ctx.globalAlpha = flash * 0.5;
             ctx.lineWidth = 1.4;
             ctx.stroke();
-            ctx.globalAlpha = 1;
           }
 
           ctx.fillStyle = orbColor;
@@ -652,35 +709,53 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
             ctx.stroke();
           }
 
+          const waveSin = Math.sin(time * 1.15 + i * 0.55);
           const waveWindow =
-            maxNodes <= 45 ||
-            i < 14 ||
-            flash > 0.1 ||
-            Math.sin(time * 1.15 + i * 0.55) > 0.12;
+            maxNodes <= 40 || i < 12 || flash > 0.1 || waveSin > 0.32;
 
           if (waveWindow) {
-            ctx.save();
-            ctx.globalCompositeOperation = 'source-over';
             const labelAlpha =
-              maxNodes <= 45 || i < 14 || flash > 0.15
+              maxNodes <= 40 || i < 12 || flash > 0.15
                 ? 0.94
-                : Math.min(0.88, (Math.sin(time * 1.15 + i * 0.55) - 0.12) * 1.2);
-            ctx.globalAlpha = Math.max(0, labelAlpha);
-            ctx.font = `${isTop3 ? '700' : '600'} ${
-              isFsRef.current ? (isTop3 ? 13.5 : 12) : 11
-            }px "Plus Jakarta Sans", sans-serif`;
-            ctx.fillStyle = isTop3 ? '#FFF4B8' : '#ECF7FF';
-            ctx.shadowColor = 'rgba(0, 4, 14, 0.95)';
-            ctx.shadowBlur = 7;
-            const shortName = pName.length > 16 ? `${pName.slice(0, 15)}…` : pName;
-            ctx.fillText(`${nodeEmote} ${shortName}`, pos.x + orbRadius + 5, pos.y + 4);
-            ctx.restore();
+                : Math.min(0.9, (waveSin - 0.32) * 1.4);
+            if (labelAlpha > 0.04) {
+              const shortName = pName.length > 16 ? `${pName.slice(0, 15)}…` : pName;
+              labelQueue.push({
+                x: pos.x + orbRadius + 5,
+                y: pos.y + 4,
+                text: `${nodeEmote} ${shortName}`,
+                alpha: labelAlpha,
+                isTop3,
+              });
+            }
           }
+        }
+
+        // Batch all participant name labels in a single source-over pass with fast dark outline
+        if (labelQueue.length > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.strokeStyle = 'rgba(2, 8, 22, 0.92)';
+          ctx.lineWidth = 3;
+          ctx.lineJoin = 'round';
+          const baseSize = isFsRef.current ? 12 : 11;
+          const topSize = isFsRef.current ? 13.5 : 11.5;
+
+          for (const lbl of labelQueue) {
+            ctx.globalAlpha = lbl.alpha;
+            ctx.font = `${lbl.isTop3 ? '700' : '600'} ${
+              lbl.isTop3 ? topSize : baseSize
+            }px "Plus Jakarta Sans", sans-serif`;
+            ctx.strokeText(lbl.text, lbl.x, lbl.y);
+            ctx.fillStyle = lbl.isTop3 ? '#FFF4B8' : '#ECF7FF';
+            ctx.fillText(lbl.text, lbl.x, lbl.y);
+          }
+          ctx.restore();
         }
         ctx.globalAlpha = 1;
       }
 
-      // 6. MULTI-STYLE COLORED BEAMS + RIDING EMOTES SLAMMING INTO THE TAMENG
+      // 6. MULTI-STYLE COLORED BEAMS (Batched polyline trails + offscreen photon head sprites)
       const activeBeams: FlyingBeam[] = [];
       for (const b of beamsRef.current) {
         b.targetX = tx;
@@ -710,65 +785,59 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
         }
 
         b.trail.push({ x: curX, y: curY });
-        const maxTrail = b.style === 'lightning' ? 13 : 21;
+        const maxTrail = b.style === 'lightning' ? 10 : 14;
         if (b.trail.length > maxTrail) {
           b.trail.shift();
         }
 
         if (b.trail.length > 1) {
+          // Outer glow polyline pass
+          ctx.beginPath();
+          ctx.moveTo(b.trail[0].x, b.trail[0].y);
           for (let k = 1; k < b.trail.length; k++) {
-            const ratio = k / b.trail.length;
-            ctx.beginPath();
-            ctx.moveTo(b.trail[k - 1].x, b.trail[k - 1].y);
             ctx.lineTo(b.trail[k].x, b.trail[k].y);
-            ctx.strokeStyle =
-              k % 2 === 0 ? b.colorOpt.primaryHex : b.colorOpt.secondaryHex;
-            ctx.globalAlpha = ratio * 0.94;
-            ctx.lineWidth =
-              b.style === 'lightning' ? 1.9 + ratio * 3.8 : 1.8 + ratio * 6.2;
-            ctx.lineCap = 'round';
-            ctx.stroke();
           }
+          ctx.strokeStyle = b.colorOpt.primaryHex;
+          ctx.globalAlpha = 0.45;
+          ctx.lineWidth = b.style === 'lightning' ? 5.5 : 7;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
 
-          if (b.style === 'helix') {
-            ctx.beginPath();
-            for (let k = 0; k < b.trail.length; k++) {
-              const p = b.trail[k];
-              const mirrorOffset = Math.sin((k / b.trail.length) * 10 + time * 12) * 7.5;
-              const mx = p.x - normX * mirrorOffset;
-              const my = p.y - normY * mirrorOffset;
-              if (k === 0) ctx.moveTo(mx, my);
-              else ctx.lineTo(mx, my);
-            }
-            ctx.strokeStyle = b.colorOpt.coreHex;
-            ctx.globalAlpha = 0.7;
-            ctx.lineWidth = 2.1;
-            ctx.stroke();
+          // Bright inner core polyline pass (front half of trail)
+          const midIdx = Math.floor(b.trail.length * 0.4);
+          ctx.beginPath();
+          ctx.moveTo(b.trail[midIdx].x, b.trail[midIdx].y);
+          for (let k = midIdx + 1; k < b.trail.length; k++) {
+            ctx.lineTo(b.trail[k].x, b.trail[k].y);
           }
+          ctx.strokeStyle = b.colorOpt.coreHex;
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
           ctx.globalAlpha = 1;
         }
 
-        // Blazing Photon Head
+        // Pre-rendered Blazing Photon Head Sprite
         const headR = b.amount >= 10 ? 24 : 18;
-        const hGrad = ctx.createRadialGradient(curX, curY, 1, curX, curY, headR);
-        hGrad.addColorStop(0, b.colorOpt.coreHex);
-        hGrad.addColorStop(0.42, b.colorOpt.primaryHex);
-        hGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = hGrad;
-        ctx.beginPath();
-        ctx.arc(curX, curY, headR, 0, Math.PI * 2);
-        ctx.fill();
+        const headSprite = headSprites.get(b.colorOpt.id);
+        if (headSprite) {
+          ctx.drawImage(headSprite, curX - headR, curY - headR, headR * 2, headR * 2);
+        }
 
-        // Crisp Emote & Participant Name Riding the Beam Across the 4K Screen!
+        // Crisp Emote & Participant Name Riding the Beam (Zero shadowBlur!)
         if (b.t > 0.08 && b.t < 0.84) {
           ctx.save();
           ctx.globalCompositeOperation = 'source-over';
           if (b.senderName) {
+            const label = `${b.emote} ${b.senderName} +${b.amount}`;
             ctx.font = `700 ${isFsRef.current ? 14 : 12.5}px "Plus Jakarta Sans", sans-serif`;
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.95)';
+            ctx.lineWidth = 3.2;
+            ctx.lineJoin = 'round';
+            ctx.strokeText(label, curX + 14, curY - 10);
             ctx.fillStyle = '#FFFFFF';
-            ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
-            ctx.shadowBlur = 8;
-            ctx.fillText(`${b.emote} ${b.senderName} +${b.amount}`, curX + 14, curY - 10);
+            ctx.fillText(label, curX + 14, curY - 10);
           } else {
             ctx.font = '15px sans-serif';
             ctx.fillText(b.emote, curX - 7, curY + 5);
@@ -777,22 +846,24 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
         }
 
         if (b.t >= 1) {
-          coreFlashRef.current = Math.min(1.7, coreFlashRef.current + 0.52);
+          coreFlashRef.current = Math.min(1.6, coreFlashRef.current + 0.48);
           shockwavesRef.current.push({
             x: tx,
             y: ty,
             radius: 44,
-            maxRadius: Math.min(w, h) * (b.amount >= 10 ? 0.43 : 0.33),
-            alpha: 0.92,
+            maxRadius: Math.min(w, h) * (b.amount >= 10 ? 0.42 : 0.32),
+            alpha: 0.88,
             color: b.colorOpt.primaryHex,
-            lineWidth: b.amount >= 10 ? 3.8 : 2.5,
+            lineWidth: b.amount >= 10 ? 3.4 : 2.3,
           });
+          if (shockwavesRef.current.length > 12) {
+            shockwavesRef.current.shift();
+          }
 
           if (b.senderName) {
             spawnCallout(b.senderName, b.emote, b.amount, b.colorOpt.primaryHex);
             onImpactRef.current?.();
 
-            // Pop 2 expressive floating emotes gently outward from the shield impact!
             for (let eb = 0; eb < 2; eb++) {
               const eAng = Math.random() * Math.PI * 2;
               emoteBurstsRef.current.push({
@@ -802,30 +873,33 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
                 vy: Math.sin(eAng) * (1.2 + Math.random() * 1.6) - 0.8,
                 emote: b.emote,
                 life: 0,
-                maxLife: 48,
-                scale: isFsRef.current ? 1.25 : 1.0,
+                maxLife: 44,
+                scale: isFsRef.current ? 1.2 : 1.0,
               });
             }
-            if (emoteBurstsRef.current.length > 22) {
-              emoteBurstsRef.current.splice(0, emoteBurstsRef.current.length - 22);
+            if (emoteBurstsRef.current.length > 16) {
+              emoteBurstsRef.current.splice(0, emoteBurstsRef.current.length - 16);
             }
           }
 
-          const sparkTotal = b.senderName ? 22 : 9;
+          const sparkTotal = b.senderName ? 12 : 6;
           for (let s = 0; s < sparkTotal; s++) {
             const ang = (Math.PI * 2 * s) / sparkTotal + Math.random() * 0.35;
-            const spd = 2.1 + Math.random() * 5.4;
+            const spd = 2.1 + Math.random() * 5.1;
             sparksRef.current.push({
               x: tx,
               y: ty,
               vx: Math.cos(ang) * spd,
               vy: Math.sin(ang) * spd,
-              size: 3 + Math.random() * 4.8,
+              size: 3 + Math.random() * 4.2,
               life: 0,
-              maxLife: 28 + Math.random() * 20,
+              maxLife: 24 + Math.random() * 16,
               color: s % 2 === 0 ? b.colorOpt.coreHex : b.colorOpt.primaryHex,
               isDiamond: s % 2 === 0,
             });
+          }
+          if (sparksRef.current.length > 90) {
+            sparksRef.current.splice(0, sparksRef.current.length - 90);
           }
         } else {
           activeBeams.push(b);
@@ -837,7 +911,7 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
       const nextWaves: CoreShockwave[] = [];
       for (const sw of shockwavesRef.current) {
         sw.radius += (sw.maxRadius - sw.radius) * 0.11 + 2.6;
-        sw.alpha *= 0.92;
+        sw.alpha *= 0.91;
         if (sw.alpha > 0.03 && sw.radius < sw.maxRadius) {
           ctx.beginPath();
           ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
@@ -862,17 +936,7 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
         if (sp.life < sp.maxLife) {
           ctx.fillStyle = sp.color;
           ctx.globalAlpha = 1 - sp.life / sp.maxLife;
-          if (sp.isDiamond) {
-            ctx.save();
-            ctx.translate(sp.x, sp.y);
-            ctx.rotate(Math.PI * 0.25);
-            ctx.fillRect(-sp.size * 0.5, -sp.size * 0.5, sp.size, sp.size);
-            ctx.restore();
-          } else {
-            ctx.beginPath();
-            ctx.arc(sp.x, sp.y, sp.size * 0.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
+          ctx.fillRect(sp.x - sp.size * 0.5, sp.y - sp.size * 0.5, sp.size, sp.size);
           ctx.globalAlpha = 1;
           nextSparks.push(sp);
         }
@@ -946,3 +1010,5 @@ export const QuantumEnergyCanvas: React.FC<QuantumEnergyCanvasProps> = ({
 
   return <canvas ref={canvasRef} className="quantum-stage-canvas" aria-hidden="true" />;
 };
+
+export const QuantumEnergyCanvas = React.memo(QuantumEnergyCanvasInner);
