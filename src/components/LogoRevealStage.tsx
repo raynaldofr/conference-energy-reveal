@@ -328,28 +328,28 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
 
             <div className="horizon-v-ribbons" aria-hidden="true" />
 
-            {/* Minimal Corner Controls ONLY: QR toggle & Fullscreen */}
-            {isFullscreen ? (
+            {/* Minimal Corner Controls: QR toggle + Fullscreen / Close Fullscreen */}
+            <div className="stage-corner-actions">
               <button
-                id="exit-pure-fullscreen-btn"
+                id="stage-toggle-qr-btn"
                 type="button"
-                className="fs-minimal-close-btn fs-corner-anchor"
-                onClick={exitFullscreen}
-                title="Keluar Layar Penuh"
+                className={`fs-minimal-close-btn ${showQrDock ? 'active' : ''}`}
+                onClick={onToggleQrDock}
+                title={showQrDock ? 'Sembunyikan QR' : 'Tampilkan QR'}
               >
-                ✕ Tutup Layar Penuh
+                {showQrDock ? 'QR ✕' : 'QR'}
               </button>
-            ) : (
-              <div className="stage-corner-actions">
+              {isFullscreen ? (
                 <button
-                  id="stage-toggle-qr-btn"
+                  id="exit-pure-fullscreen-btn"
                   type="button"
-                  className={`fs-minimal-close-btn ${showQrDock ? 'active' : ''}`}
-                  onClick={onToggleQrDock}
-                  title={showQrDock ? 'Sembunyikan QR' : 'Tampilkan QR'}
+                  className="fs-minimal-close-btn"
+                  onClick={exitFullscreen}
+                  title="Keluar Layar Penuh"
                 >
-                  {showQrDock ? 'QR ✕' : 'QR'}
+                  ✕ Tutup Layar Penuh
                 </button>
+              ) : (
                 <button
                   id="stage-fullscreen-btn"
                   type="button"
@@ -359,15 +359,11 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                 >
                   ⛶ Layar Penuh
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
             <div className="stage-content-layer">
-              <div
-                className={`stage-centerpiece ${
-                  isFullscreen || !showQrDock ? 'qr-hidden' : ''
-                }`}
-              >
+              <div className={`stage-centerpiece ${!showQrDock ? 'qr-hidden' : ''}`}>
                 <div className="logo-vault">
                   <div
                     ref={coreVaultRef}
@@ -465,7 +461,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                   </div>
                 </div>
 
-                {!isFullscreen && showQrDock ? (
+                {showQrDock ? (
                   <aside className="stage-side-dock" aria-label="Pindai QR untuk kirim energi">
                     <button
                       type="button"
