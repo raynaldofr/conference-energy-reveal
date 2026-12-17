@@ -2177,6 +2177,58 @@ textarea {
 }
 
 /* ==========================================================================
+   PURE 4K SHARE-SCREEN STAGE CORNER CONTROLS & QR CLOSE
+   ========================================================================== */
+
+.stage-frame.pure-share-stage {
+  min-height: calc(100vh - 118px);
+}
+
+.stage-corner-actions {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  opacity: 0.72;
+  transition: opacity 0.2s ease;
+}
+
+.stage-corner-actions:hover {
+  opacity: 1;
+}
+
+.stage-side-dock {
+  position: relative;
+}
+
+.qr-dock-close-x {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 220, 255, 0.28);
+  background: rgba(3, 10, 24, 0.72);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.qr-dock-close-x:hover {
+  background: rgba(255, 46, 84, 0.25);
+  color: #ffffff;
+  border-color: rgba(255, 46, 84, 0.55);
+}
+
+
+/* ==========================================================================
    4K FINALE VIDEO PLAYER & ADMIN VIDEO UPLOAD DROPZONE
    ========================================================================== */
 

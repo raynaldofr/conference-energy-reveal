@@ -82,6 +82,8 @@ export const App: React.FC = () => {
   const [showHostModal, setShowHostModal] = useState(false);
   const [showNameModal, setShowNameModal] = useState(false);
   const [isFirstNameSetup, setIsFirstNameSetup] = useState(false);
+  const [showQrDock, setShowQrDock] = useState(true);
+  const [demo120Active, setDemo120Active] = useState(false);
   const [videoPreviewRequest, setVideoPreviewRequest] = useState<{
     seq: number;
     phase: 'finale' | 'loop';
@@ -614,27 +616,12 @@ export const App: React.FC = () => {
             recentPulses={recentPulses}
             isAuthenticated={Boolean(user)}
             soundMuted={soundMuted}
+            showQrDock={showQrDock}
+            onToggleQrDock={() => setShowQrDock((v) => !v)}
+            demo120Active={demo120Active}
+            onSetDemo120Active={setDemo120Active}
             externalVideoPreviewRequest={videoPreviewRequest}
-            onRequestSignIn={handleSignIn}
             onOpenLeaderboard={() => switchTab('leaderboard')}
-            onOpenHostControls={
-              user && isCommitteeMember ? () => setShowHostModal(true) : undefined
-            }
-            onBoostEnergy={
-              user && isCommitteeMember
-                ? async (amount: number) => {
-                    await adminBoostEnergy({
-                      user,
-                      roundNumber: effectiveSession.roundNumber,
-                      amount,
-                      realName: realNameRef.current || 'Panitia CAC Tegal',
-                      organization: 'Panitia CAC Tegal 52',
-                      colorId: colorIdRef.current,
-                      emote: emoteRef.current,
-                    });
-                  }
-                : undefined
-            }
           />
         ) : (
           <LeaderboardRewards
@@ -661,6 +648,17 @@ export const App: React.FC = () => {
         <HostControlModal
           user={user}
           session={effectiveSession}
+          showQrDock={showQrDock}
+          onToggleQrDock={() => setShowQrDock((v) => !v)}
+          demo120Active={demo120Active}
+          onToggleDemo120={() => {
+            switchTab('stage');
+            setDemo120Active((v) => !v);
+          }}
+          onOpenLeaderboard={() => {
+            setShowHostModal(false);
+            switchTab('leaderboard');
+          }}
           onClose={() => setShowHostModal(false)}
           onPreviewFinaleVideo={(phase) => {
             switchTab('stage');

@@ -21,13 +21,21 @@ interface LogoRevealStageProps {
   recentPulses: EnergyPulse[];
   isAuthenticated: boolean;
   soundMuted: boolean;
+  showQrDock: boolean;
+  onToggleQrDock: () => void;
+  demo120Active: boolean;
+  onSetDemo120Active: (active: boolean) => void;
   externalVideoPreviewRequest?: { seq: number; phase: 'finale' | 'loop' } | null;
-  onRequestSignIn: () => void;
   onOpenLeaderboard: () => void;
-  onOpenHostControls?: () => void;
-  onBoostEnergy?: (amount: number) => Promise<void>;
 }
 
+/**
+ * Pure 4K Projection Stage:
+ * - Zero distracting operator toolbars or bottom banners when screen-sharing!
+ * - Shows ONLY the transparent ASO Tegal 52 Tameng, 4K animated rays, 120-participant live beams,
+ *   the clean charge percentage, and an optional dismissible QR card.
+ * - All operator settings (Boost +50/+100, Simulasi 120, Video Tests, etc.) live inside Panel Panitia.
+ */
 export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   session,
   participants,
@@ -35,28 +43,23 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
   totalClicks,
   participantCount,
   recentPulses,
-  isAuthenticated,
   soundMuted,
+  showQrDock,
+  onToggleQrDock,
+  demo120Active,
+  onSetDemo120Active,
   externalVideoPreviewRequest = null,
-  onRequestSignIn,
   onOpenLeaderboard,
-  onOpenHostControls,
-  onBoostEnergy,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const coreVaultRef = useRef<HTMLDivElement | null>(null);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showQrDock, setShowQrDock] = useState(true);
-  const [demo120Active, setDemo120Active] = useState(false);
   const [demoProgressPct, setDemoProgressPct] = useState<number | null>(null);
-  const [isBoosting, setIsBoosting] = useState(false);
 
   // Dual Admin Videos: 1) Video Finale Utama (1x), 2) Video Looping Akhir (continuous repeat)
   const [finaleVideoSrc, setFinaleVideoSrc] = useState<string>('');
-  const [finaleVideoLabel, setFinaleVideoLabel] = useState<string>('');
   const [loopVideoSrc, setLoopVideoSrc] = useState<string>('');
-  const [loopVideoLabel, setLoopVideoLabel] = useState<string>('');
   const [finaleFit, setFinaleFit] = useState<VideoFitMode>('contain');
   const [muteLoopVideo, setMuteLoopVideo] = useState<boolean>(true);
   const [isPlayingFinaleVideo, setIsPlayingFinaleVideo] = useState(false);
@@ -105,13 +108,11 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
         if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
         return objUrl;
       });
-      setFinaleVideoLabel(localFinale.fileName);
     } else {
       setFinaleVideoSrc((prev) => {
         if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
         return prefs.finaleUrl;
       });
-      setFinaleVideoLabel(prefs.finaleUrl ? 'Link Finale' : '');
     }
 
     if (localLoop && localLoop.blob) {
@@ -120,13 +121,11 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
         if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
         return objUrl;
       });
-      setLoopVideoLabel(localLoop.fileName);
     } else {
       setLoopVideoSrc((prev) => {
         if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
         return prefs.loopUrl;
       });
-      setLoopVideoLabel(prefs.loopUrl ? 'Link Looping' : '');
     }
   }, []);
 
@@ -210,7 +209,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
         if (cur >= 100) {
           window.clearInterval(timer);
           window.setTimeout(() => {
-            setDemo120Active(false);
+            onSetDemo120Active(false);
             if (hasAnyConfiguredVideo) {
               setVideoInitialPhase(finaleVideoSrc ? 'finale' : 'loop');
               setIsPlayingFinaleVideo(true);
@@ -222,7 +221,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
       });
     }, 300);
     return () => window.clearInterval(timer);
-  }, [demo120Active, hasAnyConfiguredVideo, finaleVideoSrc]);
+  }, [demo120Active, hasAnyConfiguredVideo, finaleVideoSrc, onSetDemo120Active]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -293,170 +292,12 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
     window.setTimeout(() => setImpactPulse(false), 180);
   }, [soundMuted]);
 
-  const triggerStageBoost = async (amount: number) => {
-    if (!onBoostEnergy || isBoosting || session.status === 'paused') return;
-    setIsBoosting(true);
-    try {
-      await onBoostEnergy(amount);
-    } finally {
-      setIsBoosting(false);
-    }
-  };
-
   return (
     <div>
-      {/* Panitia Operator Bar — ONLY visible outside Fullscreen */}
-      {!isFullscreen ? (
-        <div className="stage-operator-toolbar">
-          <div>
-            <div className="bnd-kicker-tag">STAGE OPERATOR CONSOLE &bull; CAC TEGAL 52</div>
-            <h1 className="operator-heading">{session.eventTitle}</h1>
-            <span
-              style={{
-                fontSize: '0.76rem',
-                color: hasAnyConfiguredVideo ? 'var(--emerald-live)' : 'var(--text-secondary)',
-              }}
-            >
-              {hasAnyConfiguredVideo
-                ? `🎬 Video Siap: ${finaleVideoLabel || 'Finale'}${loopVideoLabel ? ` ➔ ↻ ${loopVideoLabel}` : ''}`
-                : '🎬 Belum ada Video Finale / Looping (Upload di Panel Panitia)'}
-            </span>
-          </div>
-
-          <div className="stage-hud-controls">
-            {!isAuthenticated ? (
-              <button
-                id="stage-signin-btn"
-                type="button"
-                className="primary-btn"
-                onClick={onRequestSignIn}
-              >
-                Sinkronisasi Live
-              </button>
-            ) : null}
-
-            {onBoostEnergy ? (
-              <>
-                <button
-                  id="stage-boost-50-btn"
-                  type="button"
-                  className="ghost-btn hud-mini-btn"
-                  disabled={isBoosting || session.status === 'paused'}
-                  onClick={() => void triggerStageBoost(50)}
-                  title="Tambah +50 Power langsung dari panitia"
-                >
-                  {isBoosting ? '...' : '+50 ⚡'}
-                </button>
-                <button
-                  id="stage-boost-100-btn"
-                  type="button"
-                  className="ghost-btn hud-mini-btn"
-                  disabled={isBoosting || session.status === 'paused'}
-                  onClick={() => void triggerStageBoost(100)}
-                  title="Tambah +100 Power langsung dari panitia"
-                >
-                  {isBoosting ? '...' : '+100 ⚡'}
-                </button>
-                <button
-                  id="stage-boost-250-btn"
-                  type="button"
-                  className="ghost-btn hud-mini-btn"
-                  disabled={isBoosting || session.status === 'paused'}
-                  onClick={() => void triggerStageBoost(250)}
-                  title="Tambah +250 Power langsung dari panitia"
-                >
-                  {isBoosting ? '...' : '+250 ⚡'}
-                </button>
-              </>
-            ) : null}
-
-            <button
-              id="stage-demo-120-btn"
-              type="button"
-              className="ghost-btn hud-mini-btn"
-              onClick={() => {
-                setIsPlayingFinaleVideo(false);
-                setDemo120Active((v) => !v);
-              }}
-            >
-              {demo120Active ? 'Hentikan Simulasi 120' : 'Simulasi 120 Peserta'}
-            </button>
-
-            {finaleVideoSrc ? (
-              <button
-                id="stage-play-finale-video-btn"
-                type="button"
-                className="ghost-btn hud-mini-btn"
-                onClick={() => {
-                  setVideoInitialPhase('finale');
-                  setIsPlayingFinaleVideo(true);
-                }}
-              >
-                ▶ Uji Finale
-              </button>
-            ) : null}
-
-            {loopVideoSrc ? (
-              <button
-                id="stage-play-loop-video-btn"
-                type="button"
-                className="ghost-btn hud-mini-btn"
-                onClick={() => {
-                  setVideoInitialPhase('loop');
-                  setIsPlayingFinaleVideo(true);
-                }}
-              >
-                ↻ Uji Looping
-              </button>
-            ) : null}
-
-            {!hasAnyConfiguredVideo && onOpenHostControls ? (
-              <button
-                id="stage-upload-video-shortcut-btn"
-                type="button"
-                className="ghost-btn hud-mini-btn"
-                onClick={onOpenHostControls}
-              >
-                + Upload Video Finale
-              </button>
-            ) : null}
-
-            <button
-              id="stage-toggle-qr-btn"
-              type="button"
-              className="ghost-btn hud-mini-btn"
-              onClick={() => setShowQrDock((v) => !v)}
-            >
-              {showQrDock ? 'Sembunyikan QR' : 'Tampilkan QR'}
-            </button>
-
-            {onOpenHostControls ? (
-              <button
-                id="stage-host-btn"
-                type="button"
-                className="ghost-btn hud-mini-btn"
-                onClick={onOpenHostControls}
-              >
-                Panel Panitia
-              </button>
-            ) : null}
-
-            <button
-              id="stage-fullscreen-btn"
-              type="button"
-              className="primary-btn"
-              onClick={enterFullscreen}
-            >
-              Layar Penuh 4K (Fokus Logo)
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* 4K STAGE PROJECTION FRAME */}
+      {/* PURE 4K STAGE PROJECTION FRAME (Zero distracting banners/toolbars) */}
       <section
         ref={stageRef}
-        className={`stage-frame ${isFullscreen ? 'fullscreen-active pure-logo-focus' : ''}`}
+        className={`stage-frame pure-share-stage ${isFullscreen ? 'fullscreen-active pure-logo-focus' : ''}`}
         aria-label="Layar Utama 4K ASO Tegal 52"
       >
         {isPlayingFinaleVideo && hasAnyConfiguredVideo ? (
@@ -487,6 +328,7 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
 
             <div className="horizon-v-ribbons" aria-hidden="true" />
 
+            {/* Minimal Corner Controls ONLY: QR toggle & Fullscreen */}
             {isFullscreen ? (
               <button
                 id="exit-pure-fullscreen-btn"
@@ -497,7 +339,28 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
               >
                 ✕ Tutup Layar Penuh
               </button>
-            ) : null}
+            ) : (
+              <div className="stage-corner-actions">
+                <button
+                  id="stage-toggle-qr-btn"
+                  type="button"
+                  className={`fs-minimal-close-btn ${showQrDock ? 'active' : ''}`}
+                  onClick={onToggleQrDock}
+                  title={showQrDock ? 'Sembunyikan QR' : 'Tampilkan QR'}
+                >
+                  {showQrDock ? 'QR ✕' : 'QR'}
+                </button>
+                <button
+                  id="stage-fullscreen-btn"
+                  type="button"
+                  className="fs-minimal-close-btn"
+                  onClick={enterFullscreen}
+                  title="Layar Penuh 4K"
+                >
+                  ⛶ Layar Penuh
+                </button>
+              </div>
+            )}
 
             <div className="stage-content-layer">
               <div
@@ -604,6 +467,15 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
 
                 {!isFullscreen && showQrDock ? (
                   <aside className="stage-side-dock" aria-label="Pindai QR untuk kirim energi">
+                    <button
+                      type="button"
+                      className="qr-dock-close-x"
+                      onClick={onToggleQrDock}
+                      title="Tutup QR"
+                      aria-label="Tutup QR"
+                    >
+                      ✕
+                    </button>
                     <div className="dock-kicker">SCAN &amp; SHARE ENERGY</div>
                     <div className="qr-frame">
                       {qrSvg ? (
@@ -625,55 +497,6 @@ export const LogoRevealStage: React.FC<LogoRevealStageProps> = ({
                   </aside>
                 ) : null}
               </div>
-
-              {!isFullscreen && isFullyRevealed ? (
-                <div className="stage-reveal-banner">
-                  <div>
-                    <strong className="reveal-headline">
-                      ASO TEGAL 52 MENYALA PENUH 100%!
-                    </strong>
-                    <span className="reveal-subcopy">
-                      {hasAnyConfiguredVideo
-                        ? 'Putar kembali Video Finale / Looping Anda atau buka Podium Pemenang Reward.'
-                        : 'Saatnya menampilkan Podium Pemenang Reward.'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-                    {finaleVideoSrc ? (
-                      <button
-                        type="button"
-                        className="ghost-btn"
-                        onClick={() => {
-                          setVideoInitialPhase('finale');
-                          setIsPlayingFinaleVideo(true);
-                        }}
-                      >
-                        ▶ Putar Video Finale
-                      </button>
-                    ) : null}
-                    {loopVideoSrc ? (
-                      <button
-                        type="button"
-                        className="ghost-btn"
-                        onClick={() => {
-                          setVideoInitialPhase('loop');
-                          setIsPlayingFinaleVideo(true);
-                        }}
-                      >
-                        ↻ Putar Video Looping
-                      </button>
-                    ) : null}
-                    <button
-                      id="stage-view-winners-btn"
-                      type="button"
-                      className="primary-btn"
-                      onClick={onOpenLeaderboard}
-                    >
-                      Podium Pemenang Reward
-                    </button>
-                  </div>
-                </div>
-              ) : null}
             </div>
           </>
         )}

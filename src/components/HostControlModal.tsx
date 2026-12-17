@@ -34,6 +34,11 @@ import {
 interface HostControlModalProps {
   user: User;
   session: ConferenceSession;
+  showQrDock: boolean;
+  onToggleQrDock: () => void;
+  demo120Active: boolean;
+  onToggleDemo120: () => void;
+  onOpenLeaderboard?: () => void;
   onClose: () => void;
   onPreviewFinaleVideo?: (phase: 'finale' | 'loop') => void;
   onBoostEnergy?: (amount: number) => Promise<void>;
@@ -45,6 +50,11 @@ const BOOST_PRESETS = [50, 100, 250, 500];
 export const HostControlModal: React.FC<HostControlModalProps> = ({
   user,
   session,
+  showQrDock,
+  onToggleQrDock,
+  demo120Active,
+  onToggleDemo120,
+  onOpenLeaderboard,
   onClose,
   onPreviewFinaleVideo,
   onBoostEnergy,
@@ -342,6 +352,53 @@ export const HostControlModal: React.FC<HostControlModalProps> = ({
             <p>{errorMsg}</p>
           </div>
         ) : null}
+
+        {/* ================================================================
+            KONTROL LAYAR UTAMA 4K (Dipindahkan dari panggung agar share screen bersih)
+           ================================================================ */}
+        <div className="committee-manager-box" style={{ borderColor: 'rgba(0, 194, 255, 0.32)' }}>
+          <div className="bnd-kicker-tag" style={{ marginBottom: '0.25rem', color: 'var(--cyan-bright)' }}>
+            🖥️ KONTROL LAYAR UTAMA 4K &amp; SIMULASI
+          </div>
+          <p style={{ margin: '0 0 0.65rem', fontSize: '0.79rem', color: 'var(--text-secondary)' }}>
+            Layar Utama 4K dibuat bersih tanpa tombol pengganggu saat di-<em>share screen</em>.
+            Atur QR, simulasi 120 peserta, dan podium pemenang dari sini.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+            <button
+              id="modal-toggle-qr-btn"
+              type="button"
+              className="ghost-btn"
+              style={{ padding: '0.44rem 0.85rem', fontSize: '0.79rem' }}
+              onClick={onToggleQrDock}
+            >
+              {showQrDock ? 'Sembunyikan QR di Layar 4K' : 'Tampilkan QR di Layar 4K'}
+            </button>
+            <button
+              id="modal-demo-120-btn"
+              type="button"
+              className="ghost-btn"
+              style={{ padding: '0.44rem 0.85rem', fontSize: '0.79rem' }}
+              onClick={() => {
+                onToggleDemo120();
+                onClose();
+              }}
+            >
+              {demo120Active ? 'Hentikan Simulasi 120 Peserta' : '▶ Simulasi 120 Peserta'}
+            </button>
+            {onOpenLeaderboard ? (
+              <button
+                id="modal-open-leaderboard-btn"
+                type="button"
+                className="ghost-btn"
+                style={{ padding: '0.44rem 0.85rem', fontSize: '0.79rem' }}
+                onClick={onOpenLeaderboard}
+              >
+                🏆 Podium Pemenang Reward
+              </button>
+            ) : null}
+          </div>
+        </div>
 
         {/* ================================================================
             SECTION 0: ADMIN QUICK ENERGY BOOST (+50 / +100 / +250 / +500)
