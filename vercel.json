@@ -15,7 +15,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|aso-tegal-52\\.png|brand-new-day-kv\\.jpg|favicon\\.svg|manifest\\.webmanifest).*)",
+      "source": "/((?!assets/|aso-tegal-52\\.png|brand-new-day-kv\\.jpg|cinema-mountains-valley\\.jpg|cinema-futuristic-megatower\\.jpg|favicon\\.svg|manifest\\.webmanifest).*)",
       "destination": "/index.html"
     }
   ]

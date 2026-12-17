@@ -456,16 +456,16 @@ export async function resizeLogoImageToDataUrl(file: File): Promise<string> {
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
 
-        let dataUrl = canvas.toDataURL('image/webp', 0.82);
+        let dataUrl = canvas.toDataURL('image/webp', 0.84);
         if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > MAX_CUSTOM_LOGO_LENGTH) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+          dataUrl = canvas.toDataURL('image/webp', 0.68);
         }
-        if (dataUrl.length > MAX_CUSTOM_LOGO_LENGTH) {
-          dataUrl = canvas.toDataURL('image/webp', 0.65);
+        if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > MAX_CUSTOM_LOGO_LENGTH) {
+          dataUrl = canvas.toDataURL('image/png');
         }
         if (dataUrl.length > MAX_CUSTOM_LOGO_LENGTH) {
           reject(
-            new Error('Ukuran gambar terlalu kompleks. Gunakan gambar logo yang lebih ringkas atau URL HTTPS.')
+            new Error('Ukuran gambar terlalu kompleks. Gunakan gambar PNG/WebP transparan yang lebih ringkas.')
           );
           return;
         }

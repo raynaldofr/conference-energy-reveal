@@ -86,6 +86,8 @@ export const App: React.FC = () => {
     if (session) {
       const isLegacyTitle = session.eventTitle === 'Grand Conference Energy Reveal';
       const isLegacyLabel = session.logoLabel === 'CONFERENCE 2026';
+      const hasOpaqueJpegLogo =
+        session.logoType === 'custom' && session.logoCustomUrl.startsWith('data:image/jpeg');
       return {
         ...session,
         eventTitle: isLegacyTitle ? DEFAULT_SESSION_TEMPLATE.eventTitle : session.eventTitle,
@@ -93,6 +95,8 @@ export const App: React.FC = () => {
           ? DEFAULT_SESSION_TEMPLATE.eventSubtitle
           : session.eventSubtitle,
         logoLabel: isLegacyLabel ? DEFAULT_SESSION_TEMPLATE.logoLabel : session.logoLabel,
+        logoType: hasOpaqueJpegLogo ? 'preset' : session.logoType,
+        logoCustomUrl: hasOpaqueJpegLogo ? '' : session.logoCustomUrl,
       };
     }
     const now = new Date().toISOString();
@@ -497,6 +501,7 @@ export const App: React.FC = () => {
         ) : activeTab === 'stage' ? (
           <LogoRevealStage
             session={effectiveSession}
+            participants={participants}
             totalEnergy={totalEnergy}
             totalClicks={totalClicks}
             participantCount={participants.length}

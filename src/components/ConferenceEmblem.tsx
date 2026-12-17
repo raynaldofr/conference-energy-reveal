@@ -10,8 +10,9 @@ interface ConferenceEmblemProps {
 }
 
 /**
- * Renders the official ASO Tegal 52 crest (/aso-tegal-52.png) by default across presets
- * (with subtle aura variations per preset) or an organizer-uploaded custom logo image.
+ * Renders the surgically cleaned transparent ASO Tegal 52 shield (/aso-tegal-52.png).
+ * Automatically ignores legacy opaque JPEG custom uploads that had black square backgrounds
+ * so the shield always floats cleanly with zero black box.
  */
 export const ConferenceEmblem: React.FC<ConferenceEmblemProps> = ({
   logoType,
@@ -20,8 +21,12 @@ export const ConferenceEmblem: React.FC<ConferenceEmblemProps> = ({
   logoLabel,
   renderMode = 'materialized',
 }) => {
-  const imageSrc =
-    logoType === 'custom' && logoCustomUrl ? logoCustomUrl : '/aso-tegal-52.png';
+  const isCleanCustom =
+    logoType === 'custom' &&
+    Boolean(logoCustomUrl) &&
+    !logoCustomUrl.startsWith('data:image/jpeg');
+
+  const imageSrc = isCleanCustom ? logoCustomUrl : '/aso-tegal-52.png';
 
   const presetClass =
     logoPreset === 'nexus'
